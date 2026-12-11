@@ -1257,19 +1257,25 @@ export class BillingService {
     const targetInvite = invites.find((inv) => inv.id === memberId);
 
     let ownerUserId = targetInvite?.ownerUserId;
-    if (!ownerUserId && this.prisma.teamMember?.findFirst) {
-      const dbMember = await this.prisma.teamMember.findFirst({
+    let dbMember: { ownerId: string } | null = null;
+    if (this.prisma.teamMember?.findFirst) {
+      dbMember = await this.prisma.teamMember.findFirst({
         where: {
-          OR: [
+          AND: [
             { id: memberId },
-            { email: userEmail, id: memberId },
-            { userId, id: memberId },
+            {
+              OR: [{ userId }, { email: userEmail }],
+            },
           ],
         },
       });
-      if (dbMember) {
+      if (!ownerUserId && dbMember) {
         ownerUserId = dbMember.ownerId;
       }
+    }
+
+    if (!targetInvite && !dbMember) {
+      throw new NotFoundException('Workspace collaboration not found or not owned by user');
     }
 
     const updatedInvites = invites.filter((inv) => inv.id !== memberId);
@@ -1278,10 +1284,11 @@ export class BillingService {
     if (this.prisma.teamMember?.deleteMany) {
       await this.prisma.teamMember.deleteMany({
         where: {
-          OR: [
+          AND: [
             { id: memberId },
-            { email: userEmail, ...(ownerUserId ? { ownerId: ownerUserId } : {}) },
-            { userId, ...(ownerUserId ? { ownerId: ownerUserId } : {}) },
+            {
+              OR: [{ userId }, { email: userEmail }],
+            },
           ],
         },
       });

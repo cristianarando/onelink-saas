@@ -228,6 +228,26 @@ export class ProfileService {
         customTheme: true,
         links: {
           orderBy: { position: 'asc' },
+          select: {
+            id: true,
+            profileId: true,
+            title: true,
+            url: true,
+            content: true,
+            type: true,
+            position: true,
+            thumbnailUrl: true,
+            isActive: true,
+            clickCount: true,
+            startsAt: true,
+            expiresAt: true,
+            isPasswordProtected: true,
+            isAgeRestricted: true,
+            badge: true,
+            isFeatured: true,
+            createdAt: true,
+            updatedAt: true,
+          },
         },
         socialLinks: {
           orderBy: { position: 'asc' },
@@ -481,7 +501,23 @@ export class ProfileService {
   /**
    * Retrieves all social links for a profile
    */
-  async getSocialLinks(profileId: string) {
+  async getSocialLinks(profileId: string, userId?: string, role?: string) {
+    if (userId) {
+      await this.verifyOwnership(profileId, userId, role, 'VIEWER');
+    } else {
+      const profile = await this.prisma.profile.findUnique({
+        where: { id: profileId },
+        select: {
+          id: true,
+          isPublished: true,
+          user: { select: { isBanned: true } },
+        },
+      });
+      if (!profile || !profile.isPublished || profile.user?.isBanned) {
+        throw new NotFoundException(`Profile with ID ${profileId} not found`);
+      }
+    }
+
     return await this.prisma.socialLink.findMany({
       where: { profileId },
       orderBy: { position: 'asc' },

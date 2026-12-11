@@ -14,6 +14,7 @@ import {
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { ConfigService } from '@nestjs/config';
 import type { Response, Request } from 'express';
+import * as crypto from 'crypto';
 import { RegisterSchema, LoginSchema, RegisterInput, LoginInput } from '@repo/shared';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { AuthService } from './auth.service';
@@ -33,6 +34,20 @@ export class LoginDto implements LoginInput {
   password!: string;
 }
 
+const OAUTH_STATE_COOKIE = 'onelink_oauth_state';
+
+function parseCookieValue(cookieHeader: string | undefined, name: string): string | undefined {
+  if (!cookieHeader) return undefined;
+  for (const segment of cookieHeader.split(';')) {
+    const idx = segment.indexOf('=');
+    if (idx <= 0) continue;
+    if (segment.slice(0, idx).trim() === name) {
+      return decodeURIComponent(segment.slice(idx + 1).trim());
+    }
+  }
+  return undefined;
+}
+
 @ApiTags('Authentication')
 @Controller('auth')
 export class AuthController {
@@ -44,7 +59,15 @@ export class AuthController {
   @Get('google')
   @ApiOperation({ summary: 'Initiate Google OAuth 2.0 flow or developer simulation' })
   async googleAuth(@Res() res: Response) {
-    const url = await this.authService.getGoogleAuthUrl();
+    const state = this.authService.generateOAuthState();
+    res.cookie(OAUTH_STATE_COOKIE, state, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      maxAge: 10 * 60 * 1000,
+      path: '/api/auth/google/callback',
+    });
+    const url = await this.authService.getGoogleAuthUrl(state);
     return res.redirect(url);
   }
 
@@ -84,18 +107,50 @@ export class AuthController {
     }
     appUrl = appUrl.replace(/\/+$/, '');
 
+    const isRealGoogleConfigured = Boolean(
+      this.configService.get<string>('GOOGLE_CLIENT_ID')?.trim() &&
+        this.configService.get<string>('GOOGLE_CLIENT_SECRET')?.trim(),
+    );
+    const cookieState = parseCookieValue(req.headers.cookie, OAUTH_STATE_COOKIE);
+    res.clearCookie(OAUTH_STATE_COOKIE, { path: '/api/auth/google/callback' });
+
     if (error || !code) {
       const errorMsg = encodeURIComponent(error || 'Google authentication was cancelled');
       return res.redirect(`${appUrl}/login?error=${errorMsg}`);
     }
 
+    if (isRealGoogleConfigured) {
+      const stateValid =
+        typeof state === 'string' &&
+        typeof cookieState === 'string' &&
+        state.length > 0 &&
+        state.length === cookieState.length &&
+        crypto.timingSafeEqual(Buffer.from(state), Buffer.from(cookieState));
+      if (!stateValid) {
+        return res.redirect(
+          `${appUrl}/login?error=${encodeURIComponent('Invalid OAuth security state parameter')}`,
+        );
+      }
+    }
+
     try {
       const result = await this.authService.handleGoogleCallback(code, state);
-      return res.redirect(`${appUrl}/auth/callback?token=${result.accessToken}`);
+      const exchangeCode = await this.authService.createOneTimeExchangeCode(result.accessToken);
+      return res.redirect(`${appUrl}/auth/callback?code=${encodeURIComponent(exchangeCode)}`);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to authenticate with Google';
       return res.redirect(`${appUrl}/login?error=${encodeURIComponent(msg)}`);
     }
+  }
+
+  @Post('google/exchange')
+  @UseGuards(RateLimitGuard)
+  @RateLimit(20, 60)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Exchange one-time OAuth authorization code for JWT access token' })
+  @ApiResponse({ status: 200, description: 'Returns JWT access token and burns the code' })
+  async exchangeGoogleCode(@Body() body: { code?: string }) {
+    return await this.authService.exchangeOneTimeCode(body?.code || '');
   }
 
   @Post('register')

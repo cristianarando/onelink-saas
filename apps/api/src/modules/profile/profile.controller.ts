@@ -135,9 +135,14 @@ export class ProfileController {
   // ==========================================================================
 
   @Get(':profileId/social-links')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @ApiOperation({ summary: 'Get all social links for a profile' })
-  async getSocialLinks(@Param('profileId', ParseUUIDPipe) profileId: string) {
-    return await this.profileService.getSocialLinks(profileId);
+  async getSocialLinks(
+    @Param('profileId', ParseUUIDPipe) profileId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return await this.profileService.getSocialLinks(profileId, user.id, user.role);
   }
 
   @Post(':profileId/social-links')

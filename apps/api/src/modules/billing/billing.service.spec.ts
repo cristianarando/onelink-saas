@@ -313,5 +313,19 @@ describe('BillingService', () => {
       expect(declined.success).toBe(true);
       expect(mockPrisma.teamMember.deleteMany).toHaveBeenCalled();
     });
+
+    it('should block leaveCollaboration IDOR when memberId belongs to another user', async () => {
+      mockPrisma.user.findUnique.mockResolvedValueOnce({
+        id: 'attacker_user',
+        email: 'attacker@onelink.bio',
+      });
+      mockPrisma.teamMember.findFirst.mockResolvedValueOnce(null);
+
+      await expect(
+        service.leaveCollaboration('attacker_user', 'victim_member_id'),
+      ).rejects.toThrow(NotFoundException);
+
+      expect(mockPrisma.teamMember.deleteMany).not.toHaveBeenCalled();
+    });
   });
 });

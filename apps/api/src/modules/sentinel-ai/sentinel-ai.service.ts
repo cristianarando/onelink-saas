@@ -129,7 +129,68 @@ export class SentinelAiService implements OnModuleInit {
     let mlRiskScore = 0;
     let mlConfidence = 0.99;
 
-    // Layer 0: Authoritative Domain Fast Bypass (Guarantees zero false positives for legitimate link-in-bio services)
+    // Layer 1 (checked BEFORE allowlist): Global Blocklist with PostgreSQL fallback if Redis fails
+    const parts = hostname.split('.');
+    const candidateDomains: string[] = [];
+    for (let i = 0; i <= parts.length - 2; i++) {
+      candidateDomains.push(parts.slice(i).join('.'));
+    }
+    if (parts.length > 0) {
+      candidateDomains.push(parts[parts.length - 1]);
+    }
+
+    let matchedSource: 'redis' | 'db' | null = null;
+    let redisBlocklistChecked = false;
+    try {
+      for (const candidate of candidateDomains) {
+        if (await this.redis.sismember(SentinelAiService.REDIS_BLOCKLIST_KEY, candidate)) {
+          matchedSource = 'redis';
+          break;
+        }
+      }
+      redisBlocklistChecked = true;
+    } catch (err: unknown) {
+      this.logger.warn(`Redis blocklist check error: ${err}`);
+    }
+
+    if (!redisBlocklistChecked && this.prisma.domainBlocklist?.findMany) {
+      try {
+        const dbBlocks = await this.prisma.domainBlocklist.findMany({
+          select: { domainPattern: true },
+        });
+        const patternSet = new Set(
+          dbBlocks.map((b) =>
+            b.domainPattern.toLowerCase().replace(/^\*+\.?/, '').replace(/\/.*$/, '').trim(),
+          ),
+        );
+        if (candidateDomains.some((c) => patternSet.has(c))) {
+          matchedSource = 'db';
+        }
+      } catch (dbErr: unknown) {
+        this.logger.warn(`DB blocklist fallback check error: ${dbErr}`);
+      }
+    }
+
+    if (matchedSource) {
+      signals.push(
+        matchedSource === 'redis'
+          ? 'Matched active Redis domain blocklist'
+          : 'Matched active database domain blocklist',
+      );
+      return {
+        isSafe: false,
+        riskScore: 1.0,
+        threatType: ThreatType.SPAM,
+        aiConfidence: 0.9999,
+        action: 'BLOCK_IMMEDIATE',
+        signals,
+        entropy: 0.0,
+        normalizedDomain: hostname,
+        latencyMs: Math.round((performance.now() - startTime) * 100) / 100,
+      };
+    }
+
+    // Layer 0: Authoritative Domain Fast Bypass (checked only after confirming not on global blocklist)
     if (isAuthoritativeDomain(hostname)) {
       const unicodeDomain = domainToUnicode(hostname);
       const homoglyphCheck = scanForHomoglyphs(unicodeDomain);
@@ -148,46 +209,8 @@ export class SentinelAiService implements OnModuleInit {
       }
     }
 
-    // Layer 1: Redis Global Blocklist (O(1) fast lookup <1ms) with wildcard / subdomain suffix checking
-    try {
-      const parts = hostname.split('.');
-      const candidateDomains: string[] = [];
-      for (let i = 0; i <= parts.length - 2; i++) {
-        candidateDomains.push(parts.slice(i).join('.'));
-      }
-      // Top-level domain check (e.g., 'xyz', 'top', 'ru')
-      if (parts.length > 0) {
-        candidateDomains.push(parts[parts.length - 1]);
-      }
-
-      let isGloballyBlocked = false;
-      for (const candidate of candidateDomains) {
-        if (await this.redis.sismember(SentinelAiService.REDIS_BLOCKLIST_KEY, candidate)) {
-          isGloballyBlocked = true;
-          break;
-        }
-      }
-
-      if (isGloballyBlocked) {
-        signals.push('Matched active Redis domain blocklist');
-        return {
-          isSafe: false,
-          riskScore: 1.0,
-          threatType: ThreatType.SPAM,
-          aiConfidence: 0.9999,
-          action: 'BLOCK_IMMEDIATE',
-          signals,
-          entropy: 0.0,
-          normalizedDomain: hostname,
-          latencyMs: Math.round((performance.now() - startTime) * 100) / 100,
-        };
-      }
-    } catch (err: unknown) {
-      this.logger.warn(`Redis blocklist check error: ${err}`);
-    }
-
-    // Layer 2: Extract 16 lexical and structural numerical features
-    const features: ExtractedFeatures = extractUrlFeatures(rawUrl);
+    // Layer 2: Extract 16 lexical and structural numerical features from normalized URL
+    const features: ExtractedFeatures = extractUrlFeatures(normalized);
 
     // Layer 3: ONNX Machine Learning Inference
     if (this.onnxSession) {
@@ -517,6 +540,34 @@ export class SentinelAiService implements OnModuleInit {
     reason: string,
     adminUserId?: string,
   ) {
+    const cleanReason = reason?.trim() || '';
+    if (cleanReason.length < 3) {
+      throw new BadRequestException('A moderation reason (min 3 characters) is required');
+    }
+
+    if (adminUserId) {
+      if (userId === adminUserId) {
+        throw new ForbiddenException('Administrators cannot suspend or reinstate their own account');
+      }
+      if (this.prisma.user?.findUnique) {
+        const [actor, target] = await Promise.all([
+          this.prisma.user.findUnique({ where: { id: adminUserId }, select: { role: true } }),
+          this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } }),
+        ]);
+        if (!target) {
+          throw new NotFoundException(`User ${userId} not found`);
+        }
+        if (
+          actor?.role !== Role.OWNER &&
+          (target.role === Role.OWNER || target.role === Role.SUPER_ADMIN)
+        ) {
+          throw new ForbiddenException(
+            'Only a Platform Owner can suspend or reinstate OWNER or SUPER_ADMIN accounts',
+          );
+        }
+      }
+    }
+
     const user = await this.prisma.user.update({
       where: { id: userId },
       data: { isBanned },

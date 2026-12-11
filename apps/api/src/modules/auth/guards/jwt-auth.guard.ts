@@ -3,16 +3,19 @@ import {
   CanActivate,
   ExecutionContext,
   UnauthorizedException,
+  Optional,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Request } from 'express';
 import { RedisService } from '../../../infrastructure/cache/redis.service';
+import { PrismaService } from '../../../infrastructure/database/prisma.service';
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
   constructor(
     private readonly jwtService: JwtService,
     private readonly redis: RedisService,
+    @Optional() private readonly prisma?: PrismaService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -27,8 +30,29 @@ export class JwtAuthGuard implements CanActivate {
     try {
       const payload = await this.jwtService.verifyAsync(token);
 
-      // Verify that the user has not been banned or suspended
-      const isBanned = await this.redis.sismember('auth:banned_users', payload.sub);
+      // Verify ban status via Redis, falling back to PostgreSQL if Redis is degraded/unavailable
+      let isBanned = false;
+      const redisClient = typeof this.redis?.getClient === 'function' ? this.redis.getClient() : {};
+      if (redisClient) {
+        try {
+          isBanned = await this.redis.sismember('auth:banned_users', payload.sub);
+        } catch {
+          if (this.prisma?.user?.findUnique) {
+            const dbUser = await this.prisma.user.findUnique({
+              where: { id: payload.sub },
+              select: { isBanned: true },
+            });
+            isBanned = Boolean(dbUser?.isBanned);
+          }
+        }
+      } else if (this.prisma?.user?.findUnique) {
+        const dbUser = await this.prisma.user.findUnique({
+          where: { id: payload.sub },
+          select: { isBanned: true },
+        });
+        isBanned = Boolean(dbUser?.isBanned);
+      }
+
       if (isBanned) {
         throw new UnauthorizedException('Your account has been suspended by trust & safety.');
       }

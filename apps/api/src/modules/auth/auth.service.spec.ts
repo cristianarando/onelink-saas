@@ -327,6 +327,22 @@ describe('AuthService (Authentication & Slug Reservation)', () => {
         expect(result.user.email).toBe('newuser@gmail.com');
         expect(prismaService.$transaction).toHaveBeenCalled();
       });
+
+      it('should reject linking unverified Google email and issue single-use one-time exchange codes', async () => {
+        await expect(
+          service.validateGoogleUser({
+            googleId: 'g-unverified',
+            email: 'victim@domain.com',
+            emailVerified: false,
+          }),
+        ).rejects.toThrow(UnauthorizedException);
+
+        const code = await service.createOneTimeExchangeCode('jwt-secret-123');
+        expect(await service.exchangeOneTimeCode(code)).toEqual({
+          accessToken: 'jwt-secret-123',
+        });
+        await expect(service.exchangeOneTimeCode(code)).rejects.toThrow(UnauthorizedException);
+      });
     });
   });
 });

@@ -5,21 +5,26 @@ import {
   ForbiddenException,
   NotFoundException,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcryptjs';
+import * as crypto from 'crypto';
 import { RegisterInput, LoginInput } from '@repo/shared';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
+import { RedisService } from '../../infrastructure/cache/redis.service';
 
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
+  private readonly oneTimeCodes = new Map<string, { token: string; expiresAt: number }>();
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
+    @Optional() private readonly redis?: RedisService,
   ) {}
 
   /**
@@ -280,7 +285,73 @@ export class AuthService {
    * Generates the Google OAuth 2.0 redirection URL.
    * If Google Cloud credentials are not configured, falls back to a developer simulation link.
    */
-  async getGoogleAuthUrl(): Promise<string> {
+  generateOAuthState(): string {
+    return crypto.randomBytes(24).toString('hex');
+  }
+
+  async createOneTimeExchangeCode(accessToken: string): Promise<string> {
+    const code = crypto.randomBytes(24).toString('hex');
+    const key = `oauth:exchange:${code}`;
+    let storedInRedis = false;
+
+    if (typeof this.redis?.set === 'function') {
+      try {
+        await this.redis.set(key, { accessToken }, 60);
+        storedInRedis = true;
+      } catch {
+        storedInRedis = false;
+      }
+    }
+
+    if (!storedInRedis) {
+      const now = Date.now();
+      for (const [k, entry] of this.oneTimeCodes.entries()) {
+        if (entry.expiresAt <= now) {
+          this.oneTimeCodes.delete(k);
+        }
+      }
+      this.oneTimeCodes.set(code, {
+        token: accessToken,
+        expiresAt: now + 60_000,
+      });
+    }
+
+    return code;
+  }
+
+  async exchangeOneTimeCode(code: string): Promise<{ accessToken: string }> {
+    const trimmed = typeof code === 'string' ? code.trim() : '';
+    if (!trimmed || !/^[a-f0-9]{16,128}$/i.test(trimmed)) {
+      throw new UnauthorizedException('Invalid OAuth authorization code format');
+    }
+
+    const key = `oauth:exchange:${trimmed}`;
+    if (typeof this.redis?.get === 'function') {
+      try {
+        const payload = await this.redis.get<{ accessToken: string }>(key);
+        if (payload?.accessToken) {
+          if (typeof this.redis.del === 'function') {
+            await this.redis.del(key);
+          }
+          return { accessToken: payload.accessToken };
+        }
+      } catch {
+        // Fall through to in-memory store check
+      }
+    }
+
+    const memEntry = this.oneTimeCodes.get(trimmed);
+    if (memEntry) {
+      this.oneTimeCodes.delete(trimmed);
+      if (memEntry.expiresAt > Date.now()) {
+        return { accessToken: memEntry.token };
+      }
+    }
+
+    throw new UnauthorizedException('Authorization code is invalid or expired');
+  }
+
+  async getGoogleAuthUrl(state?: string): Promise<string> {
     const clientId = this.configService.get<string>('GOOGLE_CLIENT_ID');
     const callbackUrl =
       this.configService.get<string>('GOOGLE_CALLBACK_URL') ||
@@ -288,7 +359,8 @@ export class AuthService {
 
     if (!clientId || clientId.trim().length === 0) {
       this.logger.log('Google Client ID not configured. Using automated developer simulation mode.');
-      return `${callbackUrl}?code=mock_google_dev_code_${Date.now()}`;
+      const stateQuery = state ? `&state=${encodeURIComponent(state)}` : '';
+      return `${callbackUrl}?code=mock_google_dev_code_${Date.now()}${stateQuery}`;
     }
 
     const params = new URLSearchParams({
@@ -298,6 +370,7 @@ export class AuthService {
       scope: 'openid profile email',
       access_type: 'offline',
       prompt: 'select_account',
+      ...(state ? { state } : {}),
     });
 
     return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
@@ -320,6 +393,7 @@ export class AuthService {
       return await this.validateGoogleUser({
         googleId: 'google_dev_user_1092837465',
         email: 'alex.rivera@google.com',
+        emailVerified: true,
         name: 'Alex Rivera (Google)',
         avatarUrl:
           'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
@@ -365,13 +439,19 @@ export class AuthService {
       const googleUser = (await userRes.json()) as {
         sub: string;
         email: string;
+        email_verified?: boolean;
         name?: string;
         picture?: string;
       };
 
+      if (googleUser.email_verified !== true) {
+        throw new UnauthorizedException('Google account email address must be verified');
+      }
+
       return await this.validateGoogleUser({
         googleId: googleUser.sub,
         email: googleUser.email,
+        emailVerified: true,
         name: googleUser.name,
         avatarUrl: googleUser.picture,
       });
@@ -391,10 +471,15 @@ export class AuthService {
   async validateGoogleUser(profile: {
     googleId: string;
     email: string;
+    emailVerified?: boolean;
     name?: string;
     avatarUrl?: string;
   }) {
     const cleanEmail = profile.email.toLowerCase().trim();
+
+    if (profile.emailVerified === false) {
+      throw new UnauthorizedException('Google account email address is not verified');
+    }
 
     // 1. Check if user already exists by googleId
     let user = await this.prisma.user.findUnique({

@@ -35,12 +35,15 @@ export class RateLimitGuard implements CanActivate {
     const ttlSeconds = options?.ttlSeconds ?? 60;
 
     const req = context.switchToHttp().getRequest();
-    const forwarded = req.headers['x-forwarded-for'];
-    const ip =
-      (typeof forwarded === 'string' ? forwarded.split(',')[0].trim() : null) ||
-      req.ip ||
-      req.socket?.remoteAddress ||
-      'unknown_client';
+    const cfIp = typeof req.headers['cf-connecting-ip'] === 'string' ? req.headers['cf-connecting-ip'].trim() : '';
+    const realIp = typeof req.headers['x-real-ip'] === 'string' ? req.headers['x-real-ip'].trim() : '';
+    const forwardedRaw = req.headers['x-forwarded-for'];
+    const forwardedParts =
+      typeof forwardedRaw === 'string'
+        ? forwardedRaw.split(',').map((s: string) => s.trim()).filter(Boolean)
+        : [];
+    const rightmostForwarded = forwardedParts.length > 0 ? forwardedParts[forwardedParts.length - 1] : '';
+    const ip = cfIp || realIp || req.ip || rightmostForwarded || req.socket?.remoteAddress || 'unknown_client';
 
     const path = req.route?.path || req.url || 'route';
     const key = `ratelimit:${req.method}:${path}:${ip}`;

@@ -300,5 +300,40 @@ describe('SentinelAiService (Zero-Token AI Threat Detection)', () => {
       expect(logs).toHaveLength(1);
       expect(prismaService.adminAuditLog?.findMany).toHaveBeenCalled();
     });
+
+    it('should check global blocklist before authoritative allowlist and normalize schemeless URLs for feature extraction', async () => {
+      (redisService.sismember as jest.Mock).mockImplementation(async (_k: string, candidate: string) =>
+        candidate === 'github.com',
+      );
+      const blockedAllowlisted = await service.evaluateUrl('https://github.com/phish');
+      expect(blockedAllowlisted.action).toBe('BLOCK_IMMEDIATE');
+
+      (redisService.sismember as jest.Mock).mockResolvedValue(false);
+      const schemelessDrainer = await service.evaluateUrl(
+        'metamask-free-airdrop-claim.xyz/walletconnect',
+      );
+      expect(schemelessDrainer.isSafe).toBe(false);
+      expect(schemelessDrainer.action).toBe('BLOCK_IMMEDIATE');
+      expect(schemelessDrainer.signals.length).toBeGreaterThan(0);
+    });
+
+    it('should enforce RBAC hierarchy and non-empty reason in suspendUser', async () => {
+      (prismaService.user as any).findUnique = jest
+        .fn()
+        .mockResolvedValueOnce({ role: 'SUPER_ADMIN' })
+        .mockResolvedValueOnce({ role: 'OWNER' });
+
+      await expect(
+        service.suspendUser('admin-1', true, '   ', 'admin-2'),
+      ).rejects.toThrow('moderation reason');
+
+      await expect(
+        service.suspendUser('owner-1', true, 'Attempted takeover', 'owner-1'),
+      ).rejects.toThrow('own account');
+
+      await expect(
+        service.suspendUser('owner-1', true, 'Abuse attempt', 'super-admin-1'),
+      ).rejects.toThrow('Platform Owner');
+    });
   });
 });

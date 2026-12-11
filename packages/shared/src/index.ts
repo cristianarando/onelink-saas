@@ -99,6 +99,7 @@ export const UpdateProfileSchema = z.object({
   title: z.string().max(100, 'Title is too long').nullable().optional(),
   bio: z.string().max(500, 'Bio is too long').nullable().optional(),
   avatarUrl: z.string().max(2000, 'Avatar URL too long').nullable().optional(),
+  ogImageUrl: z.string().max(2000, 'OG image URL too long').nullable().optional(),
   themeId: z.string().uuid().nullable().optional(),
   isPublished: z.boolean().optional(),
   seoTitle: z.string().max(60).nullable().optional(),
@@ -119,16 +120,61 @@ export type BgType = z.infer<typeof BgTypeEnum>;
 export const BtnStyleEnum = z.enum(['FILLED', 'OUTLINE', 'SHADOW', 'ROUNDED', 'GLASS']);
 export type BtnStyle = z.infer<typeof BtnStyleEnum>;
 
-export const UpdateCustomThemeSchema = z.object({
-  bgType: BgTypeEnum.default('SOLID'),
-  bgValue: z.string().min(1, 'Background value is required'),
-  btnStyle: BtnStyleEnum.default('FILLED'),
-  btnColor: z.string().min(1, 'Button color is required'),
-  btnTextColor: z.string().min(1, 'Button text color is required'),
-  fontFamily: z.string().default('Inter'),
-  textColor: z.string().default('#000000'),
-  btnRadius: z.number().int().min(0).max(9999).default(8),
-});
+export const UpdateCustomThemeSchema = z
+  .object({
+    bgType: BgTypeEnum.default('SOLID'),
+    bgValue: z.string().min(1, 'Background value is required').max(1500),
+    btnStyle: BtnStyleEnum.default('FILLED'),
+    btnColor: z.string().min(1, 'Button color is required'),
+    btnTextColor: z.string().min(1, 'Button text color is required'),
+    fontFamily: z.string().default('Inter'),
+    textColor: z.string().default('#000000'),
+    btnRadius: z.number().int().min(0).max(9999).default(8),
+  })
+  .superRefine((val, ctx) => {
+    const raw = val.bgValue.trim();
+    const lower = raw.toLowerCase();
+    if (
+      /[;{}]/.test(raw) ||
+      lower.includes('expression(') ||
+      lower.includes('@import') ||
+      lower.includes('javascript:') ||
+      lower.includes('data:')
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['bgValue'],
+        message: 'Background value contains unsafe CSS characters or directives',
+      });
+      return;
+    }
+    if (lower.includes('url(') && val.bgType !== 'IMAGE') {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['bgValue'],
+        message: 'url() is only allowed when bgType is IMAGE',
+      });
+      return;
+    }
+    if (val.bgType === 'IMAGE') {
+      try {
+        const parsed = new URL(raw);
+        if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['bgValue'],
+            message: 'Background image URL must be a credential-free https:// URL',
+          });
+        }
+      } catch {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['bgValue'],
+          message: 'Background image URL must be a valid https:// URL',
+        });
+      }
+    }
+  });
 
 export type UpdateCustomThemeInput = z.infer<typeof UpdateCustomThemeSchema>;
 
@@ -406,7 +452,7 @@ export type UpdateThreatStatusInput = z.infer<typeof UpdateThreatStatusSchema>;
 
 export const SuspendUserSchema = z.object({
   isBanned: z.boolean(),
-  reason: z.string().max(500).optional(),
+  reason: z.string().trim().min(3, 'Moderation reason is required (min 3 characters)').max(500),
 });
 export type SuspendUserInput = z.infer<typeof SuspendUserSchema>;
 

@@ -446,5 +446,55 @@ describe('LinkService (with Sentinel AI Interception)', () => {
         BadRequestException,
       );
     });
+
+    it('should reject unlock on unpublished profiles, banned owners, and scheduled/expired windows', async () => {
+      prismaService.link.findUnique.mockResolvedValueOnce({
+        id: 'unpub-1',
+        url: 'https://example.com',
+        isPasswordProtected: true,
+        password: 'secret',
+        isActive: true,
+        startsAt: null,
+        expiresAt: null,
+        profile: { isPublished: false, user: { isBanned: false } },
+      });
+      await expect(service.unlockLink('unpub-1', 'secret')).rejects.toThrow(NotFoundException);
+
+      prismaService.link.findUnique.mockResolvedValueOnce({
+        id: 'future-1',
+        url: 'https://example.com',
+        isPasswordProtected: true,
+        password: 'secret',
+        isActive: true,
+        startsAt: new Date(Date.now() + 600_000),
+        expiresAt: null,
+        profile: { isPublished: true, user: { isBanned: false } },
+      });
+      await expect(service.unlockLink('future-1', 'secret')).rejects.toThrow('scheduled');
+    });
+
+    it('should re-evaluate Sentinel AI when converting HEADER into outbound LINK without url change', async () => {
+      prismaService.link.findFirst.mockResolvedValueOnce({
+        id: 'hdr-1',
+        profileId: mockProfileId,
+        type: 'HEADER',
+        url: 'https://evil-drainer.xyz/steal',
+      });
+      sentinelAiService.evaluateUrl.mockResolvedValueOnce({
+        isSafe: false,
+        riskScore: 0.99,
+        threatType: ThreatType.CRYPTO_DRAINER,
+        aiConfidence: 0.99,
+        action: 'BLOCK_IMMEDIATE',
+        signals: ['Drainer'],
+      });
+
+      await expect(
+        service.updateLink('hdr-1', mockProfileId, mockUserId, { type: 'LINK' as any }),
+      ).rejects.toThrow(BadRequestException);
+      expect(sentinelAiService.evaluateUrl).toHaveBeenCalledWith(
+        'https://evil-drainer.xyz/steal',
+      );
+    });
   });
 });

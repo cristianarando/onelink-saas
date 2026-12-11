@@ -75,7 +75,13 @@ export class AnalyticsService {
    */
   private hashIp(ip?: string): string | undefined {
     if (!ip) return undefined;
-    return crypto.createHash('sha256').update(ip.trim()).digest('hex');
+    const salt =
+      process.env.ANALYTICS_IP_SALT || process.env.JWT_SECRET || 'onelink-ip-salt';
+    const utcDay = new Date().toISOString().slice(0, 10);
+    return crypto
+      .createHash('sha256')
+      .update(`${salt}:${utcDay}:${ip.trim()}`)
+      .digest('hex');
   }
 
   /**

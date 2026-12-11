@@ -382,4 +382,23 @@ describe('ProfileService', () => {
       expect(prisma.link.create).not.toHaveBeenCalled();
     });
   });
+
+  describe('security regressions (P0)', () => {
+    it('should exclude password field when calling getProfileByUserId', async () => {
+      prisma.profile.findUnique.mockResolvedValueOnce(mockProfile);
+      await service.getProfileByUserId(mockProfile.userId);
+      const callArg = prisma.profile.findUnique.mock.calls[0]?.[0];
+      expect(callArg?.include?.links?.select).toBeDefined();
+      expect(callArg?.include?.links?.select?.password).toBeUndefined();
+    });
+
+    it('should reject getSocialLinks when unauthenticated target profile is unpublished or banned', async () => {
+      prisma.profile.findUnique.mockResolvedValueOnce({
+        id: mockProfile.id,
+        isPublished: false,
+        user: { isBanned: false },
+      });
+      await expect(service.getSocialLinks(mockProfile.id)).rejects.toThrow(NotFoundException);
+    });
+  });
 });

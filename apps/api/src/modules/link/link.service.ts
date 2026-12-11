@@ -344,21 +344,25 @@ export class LinkService {
       }
     }
 
-    // If target URL is being changed, re-evaluate through Sentinel AI
+    // If target URL or block type transitions into an outbound block, re-evaluate through Sentinel AI
+    const effectiveType = dto.type || existing.type || LinkType.LINK;
     const isOutbound =
-      dto.type === LinkType.LINK ||
-      dto.type === LinkType.DONATION ||
-      dto.type === LinkType.EMBED ||
-      (!dto.type &&
-        existing.type !== LinkType.HEADER &&
-        existing.type !== LinkType.DIVIDER &&
-        existing.type !== LinkType.NOTE);
-    if (isOutbound && dto.url !== undefined) {
-      if (!dto.url || !dto.url.trim()) {
+      effectiveType === LinkType.LINK ||
+      effectiveType === LinkType.DONATION ||
+      effectiveType === LinkType.EMBED;
+    const transitionedFromNonOutbound =
+      isOutbound &&
+      (existing.type === LinkType.HEADER ||
+        existing.type === LinkType.DIVIDER ||
+        existing.type === LinkType.NOTE);
+    const candidateUrl = dto.url !== undefined ? dto.url : existing.url;
+
+    if (isOutbound && (dto.url !== undefined || transitionedFromNonOutbound)) {
+      if (!candidateUrl || !candidateUrl.trim()) {
         throw new BadRequestException('A valid destination URL is required for links, embeds, and donation blocks.');
       }
-      if (dto.url !== existing.url) {
-        await this.validateOutboundUrl(dto.url, userId, clientIp);
+      if (dto.url !== existing.url || transitionedFromNonOutbound) {
+        await this.validateOutboundUrl(candidateUrl, userId, clientIp);
       }
     }
 
@@ -371,7 +375,6 @@ export class LinkService {
           : null;
     }
 
-    const effectiveType = dto.type || existing.type;
     const normalizedUrl =
       effectiveType === LinkType.NOTE ? null : dto.url;
     const normalizedContent =
@@ -437,11 +440,35 @@ export class LinkService {
         isPasswordProtected: true,
         password: true,
         isActive: true,
+        startsAt: true,
+        expiresAt: true,
+        profile: {
+          select: {
+            isPublished: true,
+            user: {
+              select: {
+                isBanned: true,
+              },
+            },
+          },
+        },
       },
     });
 
-    if (!link || !link.isActive) {
+    if (
+      !link ||
+      !link.isActive ||
+      (link.profile && (!link.profile.isPublished || link.profile.user?.isBanned))
+    ) {
       throw new NotFoundException('Link not found or currently inactive');
+    }
+
+    const now = new Date();
+    if (link.startsAt && new Date(link.startsAt) > now) {
+      throw new ForbiddenException('This link is scheduled and not yet active');
+    }
+    if (link.expiresAt && new Date(link.expiresAt) <= now) {
+      throw new ForbiddenException('This link has expired');
     }
 
     if (!link.isPasswordProtected) {
