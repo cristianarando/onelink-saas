@@ -307,28 +307,24 @@ export class AuthService {
   async createOneTimeExchangeCode(accessToken: string): Promise<string> {
     const code = crypto.randomBytes(24).toString('hex');
     const key = `oauth:exchange:${code}`;
-    let storedInRedis = false;
+    const now = Date.now();
+
+    for (const [k, entry] of this.oneTimeCodes.entries()) {
+      if (entry.expiresAt <= now) {
+        this.oneTimeCodes.delete(k);
+      }
+    }
+    this.oneTimeCodes.set(code, {
+      token: accessToken,
+      expiresAt: now + 60_000,
+    });
 
     if (typeof this.redis?.set === 'function') {
       try {
         await this.redis.set(key, { accessToken }, 60);
-        storedInRedis = true;
       } catch {
-        storedInRedis = false;
+        // In-memory store remains available when Redis is unreachable
       }
-    }
-
-    if (!storedInRedis) {
-      const now = Date.now();
-      for (const [k, entry] of this.oneTimeCodes.entries()) {
-        if (entry.expiresAt <= now) {
-          this.oneTimeCodes.delete(k);
-        }
-      }
-      this.oneTimeCodes.set(code, {
-        token: accessToken,
-        expiresAt: now + 60_000,
-      });
     }
 
     return code;
@@ -345,6 +341,7 @@ export class AuthService {
       try {
         const payload = await this.redis.get<{ accessToken: string }>(key);
         if (payload?.accessToken) {
+          this.oneTimeCodes.delete(trimmed);
           if (typeof this.redis.del === 'function') {
             await this.redis.del(key);
           }

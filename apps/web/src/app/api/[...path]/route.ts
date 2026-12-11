@@ -98,10 +98,25 @@ async function proxyRequest(
     const resHeaders = new Headers();
     backendRes.headers.forEach((value, key) => {
       const lowerKey = key.toLowerCase();
-      if (!["content-encoding", "transfer-encoding", "content-length"].includes(lowerKey)) {
+      if (!["content-encoding", "transfer-encoding", "content-length", "set-cookie"].includes(lowerKey)) {
         resHeaders.set(key, value);
       }
     });
+
+    const setCookies =
+      typeof backendRes.headers.getSetCookie === "function"
+        ? backendRes.headers.getSetCookie()
+        : [];
+    if (setCookies.length > 0) {
+      for (const cookie of setCookies) {
+        resHeaders.append("set-cookie", cookie);
+      }
+    } else {
+      const singleSetCookie = backendRes.headers.get("set-cookie");
+      if (singleSetCookie) {
+        resHeaders.append("set-cookie", singleSetCookie);
+      }
+    }
 
     // Provide strict, validated CORS headers
     const validOrigin = getValidatedOrigin(req, proto, host);

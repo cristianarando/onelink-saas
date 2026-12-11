@@ -352,6 +352,29 @@ describe('AuthService (Authentication & Slug Reservation)', () => {
         });
         await expect(service.exchangeOneTimeCode(code)).rejects.toThrow(UnauthorizedException);
       });
+
+      it('should exchange one-time code via in-memory fallback even if Redis set is a silent no-op', async () => {
+        const silentOfflineRedis = {
+          set: jest.fn().mockResolvedValue(undefined),
+          get: jest.fn().mockResolvedValue(null),
+          del: jest.fn().mockResolvedValue(undefined),
+        };
+        const serviceWithOfflineRedis = new AuthService(
+          prismaService as never,
+          jwtService as never,
+          configService as never,
+          silentOfflineRedis as never,
+        );
+
+        const code = await serviceWithOfflineRedis.createOneTimeExchangeCode('jwt-offline-redis');
+        expect(silentOfflineRedis.set).toHaveBeenCalledTimes(1);
+        expect(await serviceWithOfflineRedis.exchangeOneTimeCode(code)).toEqual({
+          accessToken: 'jwt-offline-redis',
+        });
+        await expect(serviceWithOfflineRedis.exchangeOneTimeCode(code)).rejects.toThrow(
+          UnauthorizedException,
+        );
+      });
     });
   });
 });

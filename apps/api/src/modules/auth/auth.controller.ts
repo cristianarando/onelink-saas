@@ -48,6 +48,29 @@ function parseCookieValue(cookieHeader: string | undefined, name: string): strin
   return undefined;
 }
 
+function extractHostname(rawHost?: string): string | null {
+  if (!rawHost) return null;
+  const first = rawHost.split(',')[0]?.trim();
+  if (!first) return null;
+  try {
+    return new URL(`http://${first}`).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+function isHttpsRequest(req: Request, fallbackUrl?: string): boolean {
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || '')
+    .split(',')[0]
+    ?.trim()
+    .toLowerCase();
+  return Boolean(
+    req.secure ||
+      forwardedProto === 'https' ||
+      (fallbackUrl && fallbackUrl.startsWith('https://')),
+  );
+}
+
 @ApiTags('Authentication')
 @Controller('auth')
 export class AuthController {
@@ -58,14 +81,48 @@ export class AuthController {
 
   @Get('google')
   @ApiOperation({ summary: 'Initiate Google OAuth 2.0 flow or developer simulation' })
-  async googleAuth(@Res() res: Response) {
+  async googleAuth(
+    @Query('direct') direct: string | undefined,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    const callbackUrl =
+      this.configService.get<string>('GOOGLE_CALLBACK_URL') ||
+      'http://localhost:3001/api/auth/google/callback';
+    let callbackOrigin: string | null = null;
+    let callbackHostname: string | null = null;
+    try {
+      const parsedCallback = new URL(callbackUrl);
+      callbackOrigin = parsedCallback.origin;
+      callbackHostname = parsedCallback.hostname.toLowerCase();
+    } catch {
+      callbackOrigin = null;
+      callbackHostname = null;
+    }
+
+    const incomingHostname = extractHostname(
+      (req.headers['x-forwarded-host'] as string | undefined) ||
+        (req.headers['host'] as string | undefined),
+    );
+
+    if (
+      direct !== '1' &&
+      incomingHostname &&
+      callbackHostname &&
+      callbackOrigin &&
+      incomingHostname !== callbackHostname
+    ) {
+      return res.redirect(`${callbackOrigin}/api/auth/google?direct=1`);
+    }
+
+    const isHttps = isHttpsRequest(req, callbackUrl);
     const state = this.authService.generateOAuthState();
     res.cookie(OAUTH_STATE_COOKIE, state, {
       httpOnly: true,
       sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
+      secure: isHttps,
       maxAge: 10 * 60 * 1000,
-      path: '/api/auth/google/callback',
+      path: '/',
     });
     const url = await this.authService.getGoogleAuthUrl(state);
     return res.redirect(url);
@@ -107,12 +164,27 @@ export class AuthController {
     }
     appUrl = appUrl.replace(/\/+$/, '');
 
+    const callbackUrl =
+      this.configService.get<string>('GOOGLE_CALLBACK_URL') ||
+      'http://localhost:3001/api/auth/google/callback';
+    const isHttps = isHttpsRequest(req, callbackUrl);
     const isRealGoogleConfigured = Boolean(
       this.configService.get<string>('GOOGLE_CLIENT_ID')?.trim() &&
         this.configService.get<string>('GOOGLE_CLIENT_SECRET')?.trim(),
     );
     const cookieState = parseCookieValue(req.headers.cookie, OAUTH_STATE_COOKIE);
-    res.clearCookie(OAUTH_STATE_COOKIE, { path: '/api/auth/google/callback' });
+    res.clearCookie(OAUTH_STATE_COOKIE, {
+      path: '/',
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: isHttps,
+    });
+    res.clearCookie(OAUTH_STATE_COOKIE, {
+      path: '/api/auth/google/callback',
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: isHttps,
+    });
 
     if (error || !code) {
       const errorMsg = encodeURIComponent(error || 'Google authentication was cancelled');
