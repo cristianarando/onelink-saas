@@ -74,9 +74,15 @@ export function TypewriterTitle({
         ? "ol-title-shimmer"
         : "";
 
+  const titleBaseColor =
+    typeof style?.color === "string" && style.color.trim()
+      ? style.color.trim()
+      : "#fafafa";
+
   const mergedStyle = {
     ...style,
     "--ol-accent": safeAccent,
+    "--ol-title-color": titleBaseColor,
   } as React.CSSProperties;
 
   if (normalizedEffect === "TYPEWRITER") {

@@ -185,8 +185,7 @@ export function AmbientParticlesCanvas({
             p.y = -10;
             p.x = Math.random() * width;
           }
-          const snowColor = isLight ? "71, 85, 105" : "248, 250, 252";
-          ctx.fillStyle = `rgba(${snowColor}, ${(p.alpha * baseAlphaScale).toFixed(3)})`;
+          ctx.fillStyle = `rgba(${accentRgb}, ${(p.alpha * baseAlphaScale).toFixed(3)})`;
           ctx.beginPath();
           ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
           ctx.fill();

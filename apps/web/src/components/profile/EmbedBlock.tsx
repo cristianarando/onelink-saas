@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import {
   ChevronDown,
   ChevronUp,
@@ -53,8 +54,11 @@ export function EmbedBlock({
   onInteract,
   compactPreview = false,
 }: EmbedBlockProps) {
+  const pathname = usePathname();
   const displayMode = parseEmbedDisplayMode(content);
   const parsed = parseEmbedUrl(url);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const lastPathnameRef = useRef<string | null>(pathname);
   const [overrideExpanded, setOverrideExpanded] = useState<{ mode: string; value: boolean } | null>(
     null
   );
@@ -63,7 +67,38 @@ export function EmbedBlock({
       ? overrideExpanded.value
       : displayMode === "inline";
   const [ytActive, setYtActive] = useState(false);
+  const [spotifyActive, setSpotifyActive] = useState(false);
   const [repoInfo, setRepoInfo] = useState<GithubRepoInfo | null>(null);
+
+  useEffect(() => {
+    const stopEmbedMedia = () => {
+      const frame = iframeRef.current;
+      if (frame) {
+        try {
+          frame.src = "about:blank";
+        } catch {
+          // Ignore iframe teardown errors
+        }
+      }
+    };
+
+    if (lastPathnameRef.current !== pathname) {
+      lastPathnameRef.current = pathname;
+      stopEmbedMedia();
+      const resetTimer = window.setTimeout(() => {
+        setYtActive(false);
+        setSpotifyActive(false);
+      }, 0);
+      return () => {
+        window.clearTimeout(resetTimer);
+        stopEmbedMedia();
+      };
+    }
+
+    return () => {
+      stopEmbedMedia();
+    };
+  }, [pathname]);
 
   const ghOwner = parsed.provider === "github" ? parsed.owner : "";
   const ghRepo = parsed.provider === "github" ? parsed.repo : "";
@@ -144,6 +179,18 @@ export function EmbedBlock({
 
   const handleToggleExpand = () => {
     const next = !isExpanded;
+    if (!next) {
+      const frame = iframeRef.current;
+      if (frame) {
+        try {
+          frame.src = "about:blank";
+        } catch {
+          // Ignore iframe teardown errors
+        }
+      }
+      setYtActive(false);
+      setSpotifyActive(false);
+    }
     setOverrideExpanded({ mode: displayMode, value: next });
     if (next) {
       onInteract?.();
@@ -217,6 +264,7 @@ export function EmbedBlock({
             <div className="relative w-full aspect-video rounded-xl overflow-hidden bg-black">
               {ytActive ? (
                 <iframe
+                  ref={iframeRef}
                   src={`${parsed.embedUrl}&autoplay=1`}
                   title={title}
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
@@ -250,16 +298,47 @@ export function EmbedBlock({
             </div>
           )}
 
-          {parsed.provider === "spotify" && (
-            <iframe
-              src={parsed.embedUrl}
-              title={title}
-              height={parsed.compact ? 152 : compactPreview ? 232 : 352}
-              allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-              loading="lazy"
-              className="w-full rounded-xl border-0 bg-black/20"
-            />
-          )}
+          {parsed.provider === "spotify" &&
+            (compactPreview && !spotifyActive ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setSpotifyActive(true);
+                  onInteract?.();
+                }}
+                className={`w-full rounded-xl border p-3.5 flex items-center justify-between gap-3 transition cursor-pointer ${
+                  isPageLight
+                    ? "bg-emerald-500/10 border-emerald-500/30 text-zinc-900 hover:bg-emerald-500/15"
+                    : "bg-emerald-500/10 border-emerald-500/25 text-white hover:bg-emerald-500/15"
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0 text-left">
+                  <div className="w-9 h-9 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+                    <Music className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold truncate">{title}</p>
+                    <p className="text-[10px] font-mono opacity-70">
+                      Click to load Spotify preview
+                    </p>
+                  </div>
+                </div>
+                <span className="px-2.5 py-1 rounded-lg bg-emerald-500 text-zinc-950 text-[10px] font-bold inline-flex items-center gap-1 shrink-0">
+                  <Play className="w-3 h-3 fill-current" />
+                  <span>Load</span>
+                </span>
+              </button>
+            ) : (
+              <iframe
+                ref={iframeRef}
+                src={parsed.embedUrl}
+                title={title}
+                height={parsed.compact ? 152 : compactPreview ? 232 : 352}
+                allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+                loading="lazy"
+                className="w-full rounded-xl border-0 bg-black/20"
+              />
+            ))}
 
           {parsed.provider === "github" && (
             <a

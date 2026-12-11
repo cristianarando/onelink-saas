@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import {
   ExternalLink,
   Music2,
@@ -43,18 +44,55 @@ export function AudioWidget({
   isPageLight = false,
   compact = false,
 }: AudioWidgetProps) {
+  const pathname = usePathname();
   const parsed = useMemo(
     () => parseAudioWidgetSource(audio.sourceUrl),
     [audio.sourceUrl]
   );
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const lastPathnameRef = useRef<string | null>(pathname);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [audioFailed, setAudioFailed] = useState(false);
   const [embedLoaded, setEmbedLoaded] = useState(false);
+
+  useEffect(() => {
+    const stopAudioPlayback = () => {
+      const audioEl = audioRef.current;
+      if (audioEl && !audioEl.paused) {
+        audioEl.pause();
+      }
+      const frame = iframeRef.current;
+      if (frame) {
+        try {
+          frame.src = "about:blank";
+        } catch {
+          // Ignore iframe teardown errors
+        }
+      }
+    };
+
+    if (lastPathnameRef.current !== pathname) {
+      lastPathnameRef.current = pathname;
+      stopAudioPlayback();
+      const resetTimer = window.setTimeout(() => {
+        setIsPlaying(false);
+        setEmbedLoaded(false);
+      }, 0);
+      return () => {
+        window.clearTimeout(resetTimer);
+        stopAudioPlayback();
+      };
+    }
+
+    return () => {
+      stopAudioPlayback();
+    };
+  }, [pathname]);
 
   if (!audio.enabled || !parsed) {
     return null;
@@ -299,6 +337,7 @@ export function AudioWidget({
         embedLoaded && (
           <div className="mt-3 overflow-hidden rounded-xl border border-white/10">
             <iframe
+              ref={iframeRef}
               title={`${titleText} (${parsed.label})`}
               src={parsed.embedUrl}
               loading="lazy"

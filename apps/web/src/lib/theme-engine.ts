@@ -221,7 +221,9 @@ export function resolveSurfaceTheme(
     cardStyle === "MINIMAL" || cardStyle === "GLASS"
       ? isPageLight
       : cardStyle === "KINETIC_SLASH"
-        ? isPageLight && btnColor.toLowerCase().startsWith("rgba")
+        ? btnColor.toLowerCase().startsWith("rgba")
+          ? isPageLight
+          : isLightColor(btnColor)
         : btnStyle === "OUTLINE" || btnStyle === "GLASS"
           ? isPageLight
           : isLightColor(btnColor);

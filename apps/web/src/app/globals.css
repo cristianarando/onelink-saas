@@ -235,9 +235,9 @@ body {
 .ol-title-shimmer {
   background-image: linear-gradient(
     110deg,
-    currentColor 20%,
+    color-mix(in srgb, var(--ol-title-color, #fafafa) 72%, transparent) 18%,
     var(--ol-accent, #10b981) 50%,
-    currentColor 80%
+    color-mix(in srgb, var(--ol-title-color, #fafafa) 72%, transparent) 82%
   );
   background-size: 220% auto;
   background-clip: text;

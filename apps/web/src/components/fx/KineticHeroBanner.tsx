@@ -37,7 +37,7 @@ export function KineticHeroBanner({
           ? "h-24"
           : "h-[min(34vh,17rem)] sm:h-[min(42vh,22rem)]"
       } ${className}`}
-      style={{ backgroundColor: "#09090b" }}
+      style={{ backgroundColor: safeCanvas }}
     >
       {showImage && safeBanner ? (
         /* eslint-disable-next-line @next/next/no-img-element */

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { getContrastRatio, suggestAccessibleTextColor } from "@/lib/theme-engine";
 
 export interface MobileStickyBarProps {
   sentinelId: string;
@@ -42,6 +43,11 @@ export function MobileStickyBar({
   }, [sentinelId]);
 
   const accent = accentColor?.trim() || "#10b981";
+  const surfaceBg = isPageLight ? "#ffffff" : "#09090b";
+  const pillTextColor =
+    getContrastRatio(accent, surfaceBg) >= 3.5
+      ? accent
+      : suggestAccessibleTextColor(surfaceBg);
   const initial = (displayName || username || "O").charAt(0).toUpperCase();
 
   return (
@@ -90,7 +96,7 @@ export function MobileStickyBar({
         </div>
 
         <span
-          style={{ borderColor: accent, color: accent }}
+          style={{ borderColor: accent, color: pillTextColor }}
           className="px-2 py-0.5 rounded-full border text-[9px] font-mono uppercase tracking-wider shrink-0"
         >
           @{username}
