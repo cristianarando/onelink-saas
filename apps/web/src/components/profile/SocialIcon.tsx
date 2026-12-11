@@ -7,9 +7,8 @@ interface SocialIconProps {
   isPageLight?: boolean;
 }
 
-export function SocialIcon({ platform, url, isPageLight = false }: SocialIconProps) {
-  const getIcon = () => {
-    switch (platform.toUpperCase()) {
+export function SocialPlatformGlyph({ platform }: { platform: string }) {
+  switch (platform.toUpperCase()) {
       case "GITHUB":
         return (
           <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
@@ -78,8 +77,9 @@ export function SocialIcon({ platform, url, isPageLight = false }: SocialIconPro
       default:
         return <Globe className="w-4 h-4" />;
     }
-  };
+}
 
+export function SocialIcon({ platform, url, isPageLight = false }: SocialIconProps) {
   const cleanUrl = url.trim();
   const formattedUrl =
     /^https?:\/\//i.test(cleanUrl)
@@ -102,7 +102,7 @@ export function SocialIcon({ platform, url, isPageLight = false }: SocialIconPro
           : "border-white/10 bg-white/5 text-zinc-300 hover:text-white hover:bg-white/10 hover:border-white/20"
       }`}
     >
-      {getIcon()}
+      <SocialPlatformGlyph platform={platform} />
     </a>
   );
 }

@@ -21,6 +21,12 @@ import { StudioLinkItem } from "./LinkCard";
 import { renderLinkIcon } from "./IconHelper";
 import { SocialIcon } from "@/components/profile/SocialIcon";
 import { HeroArtworkBanner } from "@/components/profile/HeroArtworkBanner";
+import { AmbientParticlesCanvas } from "@/components/fx/AmbientParticlesCanvas";
+import { BlurredGatedTeaser } from "@/components/fx/BlurredGatedTeaser";
+import { KineticHeroBanner } from "@/components/fx/KineticHeroBanner";
+import { KineticSocialChips } from "@/components/fx/KineticSocialChips";
+import { KineticSlashCard } from "@/components/fx/KineticSlashCard";
+import { TypewriterTitle } from "@/components/fx/TypewriterTitle";
 import { EmbedBlock } from "@/components/profile/EmbedBlock";
 import { formatExpirationCountdown } from "@/lib/embed-parser";
 import {
@@ -39,6 +45,13 @@ export interface PhonePreviewTheme {
   cardStyle?: string | null;
   heroArtwork?: string | null;
   accentColor?: string | null;
+  particleEffect?: string | null;
+  titleEffect?: string | null;
+  heroStyle?: string | null;
+  heroBannerUrl?: string | null;
+  socialStyle?: string | null;
+  scrollAutoActivate?: boolean | null;
+  stickyMobileBar?: boolean | null;
   btnStyle?: "FILLED" | "OUTLINE" | "SHADOW" | "ROUNDED" | "GLASS" | string;
   btnColor?: string;
   btnTextColor?: string;
@@ -131,6 +144,13 @@ export function PhonePreview({
     cardStyle: theme?.cardStyle,
     heroArtwork: theme?.heroArtwork,
     accentColor: theme?.accentColor,
+    particleEffect: theme?.particleEffect,
+    titleEffect: theme?.titleEffect,
+    heroStyle: theme?.heroStyle,
+    heroBannerUrl: theme?.heroBannerUrl,
+    socialStyle: theme?.socialStyle,
+    scrollAutoActivate: theme?.scrollAutoActivate,
+    stickyMobileBar: theme?.stickyMobileBar,
     btnStyle: theme?.btnStyle || "ROUNDED",
     btnColor: theme?.btnColor || "#18181b",
     btnTextColor: theme?.btnTextColor || "#fafafa",
@@ -147,6 +167,13 @@ export function PhonePreview({
     cardStyle: theme?.cardStyle,
     heroArtwork: theme?.heroArtwork,
     accentColor: theme?.accentColor,
+    particleEffect: theme?.particleEffect,
+    titleEffect: theme?.titleEffect,
+    heroStyle: theme?.heroStyle,
+    heroBannerUrl: theme?.heroBannerUrl,
+    socialStyle: theme?.socialStyle,
+    scrollAutoActivate: theme?.scrollAutoActivate,
+    stickyMobileBar: theme?.stickyMobileBar,
     btnStyle: theme?.btnStyle || "ROUNDED",
     btnColor: theme?.btnColor || "#18181b",
     btnTextColor: theme?.btnTextColor || "#fafafa",
@@ -177,7 +204,13 @@ export function PhonePreview({
       : "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80";
 
   const renderBackdropLayers = () => {
-    if (!bgLayers.wallpaperStyle && !bgLayers.scrimStyle && !bgLayers.patternStyle) {
+    const hasParticles = surface.particleEffect !== "NONE";
+    if (
+      !bgLayers.wallpaperStyle &&
+      !bgLayers.scrimStyle &&
+      !bgLayers.patternStyle &&
+      !hasParticles
+    ) {
       return null;
     }
     return (
@@ -194,14 +227,53 @@ export function PhonePreview({
         {bgLayers.patternStyle && (
           <div className="absolute inset-0" style={bgLayers.patternStyle} />
         )}
+        {hasParticles && (
+          <AmbientParticlesCanvas
+            previewContained
+            mode={surface.particleEffect}
+            accentColor={surface.accentColor}
+            isLight={isPageLight}
+          />
+        )}
       </div>
     );
   };
 
   const renderProfileContent = () => (
     <>
+      {/* Sticky Mobile Preview Strip */}
+      {device === "mobile" && surface.stickyMobileBar && (
+        <div
+          style={{ borderBottom: `2px solid ${surface.accentColor}` }}
+          className={`flex items-center justify-between gap-2 px-2.5 py-1.5 mb-2.5 rounded-lg backdrop-blur-md ${
+            isPageLight
+              ? "bg-white/80 text-zinc-900"
+              : "bg-black/65 text-white"
+          }`}
+        >
+          <span className="text-[10px] font-semibold truncate">{displayName}</span>
+          <span
+            style={{ color: surface.accentColor, borderColor: surface.accentColor }}
+            className="text-[8px] font-mono uppercase px-1.5 py-0.5 rounded-full border shrink-0"
+          >
+            Sticky
+          </span>
+        </div>
+      )}
+
       {/* Profile Header */}
       <div className="flex flex-col items-center text-center mt-2">
+        {surface.heroStyle === "FULL_BLEED" && (
+          <KineticHeroBanner
+            compactPreview
+            heroBannerUrl={surface.heroBannerUrl}
+            displayName={displayName}
+            canvasColor={surface.bgValue}
+            accentColor={surface.accentColor}
+            className="-mx-3.5 sm:-mx-5 -mt-2 mb-3 w-[calc(100%+1.75rem)] sm:w-[calc(100%+2.5rem)] rounded-t-xl"
+          />
+        )}
+
         <HeroArtworkBanner
           artworkId={surface.heroArtwork}
           accentColor={surface.accentColor}
@@ -230,12 +302,14 @@ export function PhonePreview({
 
         {/* Name & Handle */}
         <div className="flex items-center justify-center mt-3">
-          <h2
+          <TypewriterTitle
+            text={displayName}
+            effect={surface.titleEffect}
+            accentColor={surface.accentColor}
+            as="h2"
             className="text-base font-semibold tracking-tight"
             style={{ color: previewTextColor }}
-          >
-            {displayName}
-          </h2>
+          />
         </div>
 
         <p className="text-xs font-mono mt-0.5 opacity-60" style={{ color: previewTextColor }}>
@@ -247,18 +321,30 @@ export function PhonePreview({
 
         {/* Social Icons Strip in Phone Preview */}
         {socialLinks && socialLinks.filter((s) => s.isActive !== false).length > 0 && (
-          <div className="flex items-center justify-center flex-wrap gap-2 mt-3.5 w-full">
-            {socialLinks
-              .filter((s) => s.isActive !== false)
-              .map((s) => (
-                <SocialIcon
-                  key={s.id}
-                  platform={s.platform}
-                  url={s.url}
-                  isPageLight={isPageLight}
-                />
-              ))}
-          </div>
+          surface.socialStyle === "KINETIC_STATIC" ||
+          surface.socialStyle === "KINETIC_WAVE" ? (
+            <KineticSocialChips
+              compact
+              socials={socialLinks}
+              mode={surface.socialStyle}
+              accentColor={surface.accentColor}
+              isPageLight={isPageLight}
+              className="mt-3.5 w-full"
+            />
+          ) : (
+            <div className="flex items-center justify-center flex-wrap gap-2 mt-3.5 w-full">
+              {socialLinks
+                .filter((s) => s.isActive !== false)
+                .map((s) => (
+                  <SocialIcon
+                    key={s.id}
+                    platform={s.platform}
+                    url={s.url}
+                    isPageLight={isPageLight}
+                  />
+                ))}
+            </div>
+          )
         )}
       </div>
 
@@ -275,7 +361,7 @@ export function PhonePreview({
             No active links published yet. Toggle a link on the left to preview it here!
           </div>
         ) : (
-          activeItems.map((item) => {
+          activeItems.map((item, idx) => {
             if (item.type === "HEADER") {
               return (
                 <div
@@ -428,6 +514,42 @@ export function PhonePreview({
             }
 
             const previewCountdown = formatExpirationCountdown(item.expiresAt, now);
+
+            if (surface.cardStyle === "KINETIC_SLASH") {
+              if (item.isPasswordProtected || item.isAgeRestricted) {
+                return (
+                  <BlurredGatedTeaser
+                    key={item.id}
+                    title={item.title}
+                    thumbnailUrl={item.thumbnailUrl}
+                    isPasswordProtected={item.isPasswordProtected}
+                    isAgeRestricted={item.isAgeRestricted}
+                    accentColor={surface.accentColor}
+                    pageBgColor={surface.bgValue}
+                    isPageLight={isPageLight}
+                    onUnlockClick={() => {}}
+                  />
+                );
+              }
+              return (
+                <KineticSlashCard
+                  key={item.id}
+                  title={item.title}
+                  url={item.url}
+                  href={item.url || "#"}
+                  thumbnailUrl={item.thumbnailUrl}
+                  badge={item.badge}
+                  isFeatured={item.isFeatured}
+                  countdownLabel={previewCountdown}
+                  accentColor={surface.accentColor}
+                  surfaceStyle={buttonSurface.style}
+                  textColor={buttonSurface.effectiveTextColor}
+                  isEffectiveBtnLight={isEffectiveBtnLight}
+                  cardIndex={idx}
+                  scrollAutoActivate={surface.scrollAutoActivate}
+                />
+              );
+            }
 
             return (
               <a

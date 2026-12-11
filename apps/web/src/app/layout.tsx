@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import {
+  Cinzel,
   Geist,
   Geist_Mono,
   Inter,
@@ -76,6 +77,12 @@ const dmSansFont = DM_Sans({
 
 const firaCodeFont = Fira_Code({
   variable: "--font-fira-code",
+  subsets: ["latin"],
+  preload: false,
+});
+
+const cinzelFont = Cinzel({
+  variable: "--font-cinzel",
   subsets: ["latin"],
   preload: false,
 });
@@ -179,7 +186,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} ${interFont.variable} ${jakartaFont.variable} ${spaceGroteskFont.variable} ${jetbrainsMonoFont.variable} ${merriweatherFont.variable} ${outfitFont.variable} ${playfairFont.variable} ${dmSansFont.variable} ${firaCodeFont.variable} h-full dark antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} ${interFont.variable} ${jakartaFont.variable} ${spaceGroteskFont.variable} ${jetbrainsMonoFont.variable} ${merriweatherFont.variable} ${outfitFont.variable} ${playfairFont.variable} ${dmSansFont.variable} ${firaCodeFont.variable} ${cinzelFont.variable} h-full dark antialiased`}
     >
       <head>
         <script

@@ -2,12 +2,15 @@
 
 import React from "react";
 import { ShieldAlert, AlertTriangle, X } from "lucide-react";
+import { suggestAccessibleTextColor } from "@/lib/theme-engine";
 
 interface AgeGateModalProps {
   isOpen: boolean;
   onClose: () => void;
   linkTitle: string;
   onConfirm: () => void;
+  kineticMode?: boolean;
+  accentColor?: string;
 }
 
 export function AgeGateModal({
@@ -15,8 +18,12 @@ export function AgeGateModal({
   onClose,
   linkTitle,
   onConfirm,
+  kineticMode = false,
+  accentColor = "#f43f5e",
 }: AgeGateModalProps) {
   if (!isOpen) return null;
+  const accent = accentColor?.trim() || "#f43f5e";
+  const accentText = suggestAccessibleTextColor(accent);
 
   return (
     <div
@@ -25,7 +32,12 @@ export function AgeGateModal({
       aria-labelledby="age-gate-title"
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200"
     >
-      <div className="relative w-full max-w-sm rounded-2xl bg-[#121215] border border-white/10 p-6 shadow-2xl text-white">
+      <div
+        style={kineticMode ? { borderColor: accent } : undefined}
+        className={`relative w-full max-w-sm bg-[#121215] border p-6 shadow-2xl text-white ${
+          kineticMode ? "rounded-sm" : "rounded-2xl border-white/10"
+        }`}
+      >
         {/* Close Button */}
         <button
           onClick={onClose}
@@ -65,15 +77,35 @@ export function AgeGateModal({
           <button
             type="button"
             onClick={onConfirm}
-            className="w-full py-2.5 px-4 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-medium text-xs tracking-wide shadow-lg shadow-rose-500/20 hover:shadow-rose-500/30 transition-all cursor-pointer active:scale-98"
+            style={
+              kineticMode
+                ? {
+                    backgroundColor: accent,
+                    color: accentText,
+                    transform: "skewX(-6deg)",
+                  }
+                : undefined
+            }
+            className={`w-full py-2.5 px-4 font-semibold text-xs tracking-wide transition-all cursor-pointer active:scale-98 ${
+              kineticMode
+                ? "rounded-sm uppercase hover:brightness-110 shadow-md"
+                : "rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-medium shadow-lg shadow-rose-500/20 hover:shadow-rose-500/30"
+            }`}
           >
-            I am 18 or older — Continue
+            <span
+              className="inline-block"
+              style={kineticMode ? { transform: "skewX(6deg)" } : undefined}
+            >
+              I am 18 or older — Continue
+            </span>
           </button>
 
           <button
             type="button"
             onClick={onClose}
-            className="w-full py-2 px-4 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white border border-white/5 text-xs font-medium transition-all cursor-pointer"
+            className={`w-full py-2 px-4 bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white border border-white/5 text-xs font-medium transition-all cursor-pointer ${
+              kineticMode ? "rounded-sm" : "rounded-xl"
+            }`}
           >
             Cancel and Return
           </button>

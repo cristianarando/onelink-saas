@@ -12,6 +12,7 @@ interface TypographySelectorProps {
 
 const FONTS = [
   { id: "Geist", label: "Geist (Clean Architectural)" },
+  { id: "Cinzel", label: "Cinzel (Kinetic Editorial Serif)" },
   { id: "Outfit", label: "Outfit (Geometric Modern)" },
   { id: "Playfair Display", label: "Playfair Display (Luxury Editorial Serif)" },
   { id: "DM Sans", label: "DM Sans (Clean Humanist)" },

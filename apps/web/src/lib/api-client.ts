@@ -1,4 +1,12 @@
-import type { BgPattern, CardSurfaceStyle, HeroArtworkId } from "@repo/shared";
+import type {
+  BgPattern,
+  CardSurfaceStyle,
+  HeroArtworkId,
+  HeroStyle,
+  ParticleEffect,
+  SocialChipsStyle,
+  TitleEffect,
+} from "@repo/shared";
 import { getApiBaseUrl } from "./api-config";
 export { getApiBaseUrl };
 
@@ -186,6 +194,13 @@ export interface ApiThemeData {
   cardStyle?: CardSurfaceStyle | string;
   heroArtwork?: HeroArtworkId | string | null;
   accentColor?: string | null;
+  particleEffect?: ParticleEffect | string;
+  titleEffect?: TitleEffect | string;
+  heroStyle?: HeroStyle | string;
+  heroBannerUrl?: string | null;
+  socialStyle?: SocialChipsStyle | string;
+  scrollAutoActivate?: boolean;
+  stickyMobileBar?: boolean;
   btnStyle: "FILLED" | "OUTLINE" | "SHADOW" | "ROUNDED" | "GLASS";
   btnColor: string;
   btnTextColor: string;
@@ -394,6 +409,13 @@ export async function apiSaveCustomTheme(
     cardStyle?: CardSurfaceStyle;
     heroArtwork?: HeroArtworkId | null;
     accentColor?: string | null;
+    particleEffect?: ParticleEffect;
+    titleEffect?: TitleEffect;
+    heroStyle?: HeroStyle;
+    heroBannerUrl?: string | null;
+    socialStyle?: SocialChipsStyle;
+    scrollAutoActivate?: boolean;
+    stickyMobileBar?: boolean;
     btnStyle: "FILLED" | "OUTLINE" | "SHADOW" | "ROUNDED" | "GLASS";
     btnColor: string;
     btnTextColor: string;

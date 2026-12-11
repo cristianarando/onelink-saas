@@ -53,6 +53,7 @@ const CARD_SURFACE_OPTIONS: Array<{
   { id: "BORDERED", label: "Crisp Bordered", isPro: true },
   { id: "MINIMAL", label: "Minimal Flat", isPro: true },
   { id: "NEO_BRUTALIST", label: "Neo-Brutalist", isPro: true },
+  { id: "KINETIC_SLASH", label: "Kinetic Slash", isPro: true },
 ];
 
 const COLOR_PRESETS = [

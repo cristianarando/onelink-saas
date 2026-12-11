@@ -231,6 +231,8 @@ export function resolveThemeFontFamily(fontFamily?: string | null): string {
       return "var(--font-outfit), sans-serif";
     case "Playfair Display":
       return "var(--font-playfair), Georgia, serif";
+    case "Cinzel":
+      return "var(--font-cinzel), Georgia, serif";
     case "DM Sans":
       return "var(--font-dm-sans), sans-serif";
     case "Fira Code":

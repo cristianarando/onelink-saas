@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Lock, Eye, EyeOff, Loader2, X, AlertCircle } from "lucide-react";
 import { apiUnlockLink } from "@/lib/api-client";
+import { suggestAccessibleTextColor } from "@/lib/theme-engine";
 
 interface ProtectedLinkModalProps {
   isOpen: boolean;
@@ -10,6 +11,8 @@ interface ProtectedLinkModalProps {
   linkId: string;
   linkTitle: string;
   onSuccess: (url: string) => void;
+  kineticMode?: boolean;
+  accentColor?: string;
 }
 
 export function ProtectedLinkModal({
@@ -18,6 +21,8 @@ export function ProtectedLinkModal({
   linkId,
   linkTitle,
   onSuccess,
+  kineticMode = false,
+  accentColor = "#a855f7",
 }: ProtectedLinkModalProps) {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -25,6 +30,8 @@ export function ProtectedLinkModal({
   const [error, setError] = useState<string | null>(null);
 
   if (!isOpen) return null;
+  const accent = accentColor?.trim() || "#a855f7";
+  const accentText = suggestAccessibleTextColor(accent);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -60,7 +67,12 @@ export function ProtectedLinkModal({
       aria-labelledby="protected-link-title"
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200"
     >
-      <div className="relative w-full max-w-sm rounded-2xl bg-[#121215] border border-white/10 p-6 shadow-2xl text-white">
+      <div
+        style={kineticMode ? { borderColor: accent } : undefined}
+        className={`relative w-full max-w-sm bg-[#121215] border p-6 shadow-2xl text-white ${
+          kineticMode ? "rounded-sm" : "rounded-2xl border-white/10"
+        }`}
+      >
         {/* Close Button */}
         <button
           onClick={onClose}
@@ -103,7 +115,9 @@ export function ProtectedLinkModal({
               }}
               placeholder="Enter PIN code or password"
               autoFocus
-              className={`w-full px-4 py-2.5 rounded-xl bg-zinc-900 border text-white text-xs placeholder:text-zinc-500 focus:outline-none focus:ring-2 transition-all pr-10 ${
+              className={`w-full px-4 py-2.5 bg-zinc-900 border text-white text-xs placeholder:text-zinc-500 focus:outline-none focus:ring-2 transition-all pr-10 ${
+                kineticMode ? "rounded-sm" : "rounded-xl"
+              } ${
                 error
                   ? "border-rose-500 focus:ring-rose-500/30"
                   : "border-white/10 focus:border-purple-500 focus:ring-purple-500/20"
@@ -134,22 +148,42 @@ export function ProtectedLinkModal({
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-2.5 px-4 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-medium text-xs tracking-wide shadow-lg shadow-purple-600/20 hover:shadow-purple-600/30 transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer active:scale-98"
+              style={
+                kineticMode
+                  ? {
+                      backgroundColor: accent,
+                      color: accentText,
+                      transform: "skewX(-6deg)",
+                    }
+                  : undefined
+              }
+              className={`w-full py-2.5 px-4 font-semibold text-xs tracking-wide transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer active:scale-98 ${
+                kineticMode
+                  ? "rounded-sm uppercase hover:brightness-110 shadow-md"
+                  : "rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-medium shadow-lg shadow-purple-600/20 hover:shadow-purple-600/30"
+              }`}
             >
-              {loading ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  Verifying...
-                </>
-              ) : (
-                "Unlock Destination"
-              )}
+              <span
+                className="inline-flex items-center gap-2"
+                style={kineticMode ? { transform: "skewX(6deg)" } : undefined}
+              >
+                {loading ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    Verifying...
+                  </>
+                ) : (
+                  "Unlock Destination"
+                )}
+              </span>
             </button>
 
             <button
               type="button"
               onClick={onClose}
-              className="w-full py-2 px-4 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white border border-white/5 text-xs font-medium transition-all cursor-pointer"
+              className={`w-full py-2 px-4 bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white border border-white/5 text-xs font-medium transition-all cursor-pointer ${
+                kineticMode ? "rounded-sm" : "rounded-xl"
+              }`}
             >
               Cancel
             </button>

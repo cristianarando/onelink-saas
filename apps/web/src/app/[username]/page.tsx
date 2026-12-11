@@ -13,6 +13,11 @@ import {
   resolveSurfaceTheme,
 } from "@/lib/theme-engine";
 import { HeroArtworkBanner } from "@/components/profile/HeroArtworkBanner";
+import { AmbientParticlesCanvas } from "@/components/fx/AmbientParticlesCanvas";
+import { KineticHeroBanner } from "@/components/fx/KineticHeroBanner";
+import { KineticSocialChips } from "@/components/fx/KineticSocialChips";
+import { MobileStickyBar } from "@/components/fx/MobileStickyBar";
+import { TypewriterTitle } from "@/components/fx/TypewriterTitle";
 
 interface ProfileData {
   id: string;
@@ -46,6 +51,13 @@ interface ProfileData {
     cardStyle?: string;
     heroArtwork?: string | null;
     accentColor?: string | null;
+    particleEffect?: string;
+    titleEffect?: string;
+    heroStyle?: string;
+    heroBannerUrl?: string | null;
+    socialStyle?: string;
+    scrollAutoActivate?: boolean;
+    stickyMobileBar?: boolean;
     btnStyle: "FILLED" | "OUTLINE" | "SHADOW" | "ROUNDED" | "GLASS";
     btnColor: string;
     btnTextColor: string;
@@ -362,6 +374,13 @@ async function ProfileContent({
     cardStyle: profile.customTheme?.cardStyle,
     heroArtwork: profile.customTheme?.heroArtwork,
     accentColor: profile.customTheme?.accentColor,
+    particleEffect: profile.customTheme?.particleEffect,
+    titleEffect: profile.customTheme?.titleEffect,
+    heroStyle: profile.customTheme?.heroStyle,
+    heroBannerUrl: profile.customTheme?.heroBannerUrl,
+    socialStyle: profile.customTheme?.socialStyle,
+    scrollAutoActivate: profile.customTheme?.scrollAutoActivate,
+    stickyMobileBar: profile.customTheme?.stickyMobileBar,
     textColor: activeTheme?.textColor,
     btnStyle: activeTheme?.btnStyle,
     btnColor: activeTheme?.btnColor,
@@ -420,11 +439,30 @@ async function ProfileContent({
         </div>
       )}
 
+      {surface.particleEffect !== "NONE" && (
+        <AmbientParticlesCanvas
+          mode={surface.particleEffect}
+          accentColor={surface.accentColor}
+          isLight={isPageLight}
+        />
+      )}
+
+      {surface.stickyMobileBar && (
+        <MobileStickyBar
+          sentinelId="ol-profile-hero"
+          displayName={displayName}
+          username={cleanUsername}
+          avatarUrl={profile.avatarUrl}
+          accentColor={surface.accentColor}
+          isPageLight={isPageLight}
+        />
+      )}
+
       <PageViewTracker profileId={profile.id} />
 
       {/* Top Header Bar */}
       <header
-        className={`sticky top-0 z-40 backdrop-blur-md ${
+        className={`${surface.stickyMobileBar ? "md:sticky" : "sticky"} top-0 z-40 backdrop-blur-md ${
           isPageLight
             ? "bg-white/75 border-b border-black/10"
             : "bg-black/20 border-b border-white/5"
@@ -457,7 +495,20 @@ async function ProfileContent({
       {/* Main Content Column */}
       <main className="w-full max-w-120 mx-auto px-4 flex-1 flex flex-col items-center relative z-10 pt-8 pb-12">
         {/* Creator Identity Header */}
-        <div className="flex flex-col items-center text-center w-full mb-8">
+        <div
+          id="ol-profile-hero"
+          className="flex flex-col items-center text-center w-full mb-8"
+        >
+          {surface.heroStyle === "FULL_BLEED" && (
+            <KineticHeroBanner
+              heroBannerUrl={surface.heroBannerUrl}
+              displayName={displayName}
+              canvasColor={bgValue}
+              accentColor={surface.accentColor}
+              className="-mx-4 mb-4 w-[calc(100%+2rem)] sm:rounded-2xl"
+            />
+          )}
+
           <HeroArtworkBanner
             artworkId={surface.heroArtwork}
             accentColor={surface.accentColor}
@@ -501,9 +552,13 @@ async function ProfileContent({
 
           {/* Name */}
           <div className="flex items-center justify-center mb-0.5">
-            <h1 className="text-xl md:text-2xl font-bold tracking-tight">
-              {displayName}
-            </h1>
+            <TypewriterTitle
+              text={displayName}
+              effect={surface.titleEffect}
+              accentColor={surface.accentColor}
+              as="h1"
+              className="text-xl md:text-2xl font-bold tracking-tight"
+            />
           </div>
           <p
             className={`text-xs font-mono mb-1 ${
@@ -526,16 +581,27 @@ async function ProfileContent({
 
           {/* Social Icons Strip */}
           {profile.socialLinks && profile.socialLinks.length > 0 && (
-            <div className="flex items-center justify-center flex-wrap gap-3 mt-5">
-              {profile.socialLinks.map((social) => (
-                <SocialIcon
-                  key={social.id}
-                  platform={social.platform}
-                  url={social.url}
-                  isPageLight={isPageLight}
-                />
-              ))}
-            </div>
+            surface.socialStyle === "KINETIC_STATIC" ||
+            surface.socialStyle === "KINETIC_WAVE" ? (
+              <KineticSocialChips
+                socials={profile.socialLinks}
+                mode={surface.socialStyle}
+                accentColor={surface.accentColor}
+                isPageLight={isPageLight}
+                className="mt-5"
+              />
+            ) : (
+              <div className="flex items-center justify-center flex-wrap gap-3 mt-5">
+                {profile.socialLinks.map((social) => (
+                  <SocialIcon
+                    key={social.id}
+                    platform={social.platform}
+                    url={social.url}
+                    isPageLight={isPageLight}
+                  />
+                ))}
+              </div>
+            )
           )}
         </div>
 
@@ -547,7 +613,7 @@ async function ProfileContent({
           {profile.links && profile.links.length > 0 ? (
             [...profile.links]
               .sort((a, b) => a.position - b.position)
-              .map((link) => (
+              .map((link, idx) => (
               <LinkPill
                 key={link.id}
                 id={link.id}
@@ -566,6 +632,8 @@ async function ProfileContent({
                 btnRadius={btnRadius}
                 cardStyle={surface.cardStyle}
                 accentColor={surface.accentColor}
+                scrollAutoActivate={surface.scrollAutoActivate}
+                cardIndex={idx}
                 isPasswordProtected={link.isPasswordProtected}
                 isAgeRestricted={link.isAgeRestricted}
                 pageBgColor={bgValue}

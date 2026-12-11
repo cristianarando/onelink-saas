@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect } from "react";
 import { ShieldAlert, ChevronRight, Lock, Coffee, StickyNote, Copy, Check, Clock, Sparkles, Play } from "lucide-react";
+import { BlurredGatedTeaser } from "@/components/fx/BlurredGatedTeaser";
+import { KineticSlashCard } from "@/components/fx/KineticSlashCard";
 import { ProtectedLinkModal } from "./ProtectedLinkModal";
 import { AgeGateModal } from "./AgeGateModal";
 import { EmbedBlock } from "./EmbedBlock";
@@ -31,6 +33,8 @@ interface LinkPillProps {
   btnRadius?: number;
   cardStyle?: string;
   accentColor?: string;
+  scrollAutoActivate?: boolean;
+  cardIndex?: number;
   isPasswordProtected?: boolean;
   isAgeRestricted?: boolean;
   pageBgColor?: string;
@@ -54,6 +58,8 @@ export function LinkPill({
   btnRadius = 9999,
   cardStyle = "DEFAULT",
   accentColor,
+  scrollAutoActivate = false,
+  cardIndex = 0,
   isPasswordProtected = false,
   isAgeRestricted = false,
   pageBgColor,
@@ -587,19 +593,70 @@ export function LinkPill({
     );
   }
 
-  // 5. Standard Link with Security & Age Indicators
+  // 5. Standard Link with Security, Kinetic Mode & Age Indicators
+  const isKineticMode = surface.cardStyle === "KINETIC_SLASH";
+
+  const triggerGatedFlow = () => {
+    if (isAgeRestricted) {
+      const isVerified =
+        typeof window !== "undefined" &&
+        sessionStorage.getItem("onelink_age_verified") === "true";
+      if (!isVerified) {
+        setShowAgeGate(true);
+        return;
+      }
+    }
+    if (isPasswordProtected) {
+      setShowPasswordModal(true);
+      return;
+    }
+    sendClickTelemetry();
+    if (url) {
+      window.open(url, "_blank", "noopener,noreferrer");
+    }
+  };
+
   return (
     <>
-      <a
-        href={destination}
-        target={isPasswordProtected ? undefined : "_blank"}
-        rel="noopener noreferrer"
-        onClick={handleLinkClick}
-        style={buttonSurface.style}
-        className={`group relative flex items-center justify-between w-full min-h-14 px-4 py-3 tactile-press shadow-md shadow-black/20 hover:opacity-95 transition-all duration-150 ${
-          isFeatured ? "ring-2 ring-amber-400/80 shadow-[0_0_24px_rgba(251,191,36,0.22)]" : ""
-        }`}
-      >
+      {isKineticMode && (isPasswordProtected || isAgeRestricted) ? (
+        <BlurredGatedTeaser
+          title={title}
+          thumbnailUrl={thumbnailUrl}
+          isPasswordProtected={isPasswordProtected}
+          isAgeRestricted={isAgeRestricted}
+          accentColor={surface.accentColor}
+          pageBgColor={pageBgColor}
+          isPageLight={isPageLight}
+          onUnlockClick={triggerGatedFlow}
+        />
+      ) : isKineticMode ? (
+        <KineticSlashCard
+          title={title}
+          url={url}
+          href={destination}
+          thumbnailUrl={thumbnailUrl}
+          badge={badge}
+          isFeatured={isFeatured}
+          countdownLabel={countdownLabel}
+          accentColor={surface.accentColor}
+          surfaceStyle={buttonSurface.style}
+          textColor={buttonSurface.effectiveTextColor}
+          isEffectiveBtnLight={isEffectiveBtnLight}
+          cardIndex={cardIndex}
+          scrollAutoActivate={scrollAutoActivate}
+          onClick={handleLinkClick}
+        />
+      ) : (
+        <a
+          href={destination}
+          target={isPasswordProtected ? undefined : "_blank"}
+          rel="noopener noreferrer"
+          onClick={handleLinkClick}
+          style={buttonSurface.style}
+          className={`group relative flex items-center justify-between w-full min-h-14 px-4 py-3 tactile-press shadow-md shadow-black/20 hover:opacity-95 transition-all duration-150 ${
+            isFeatured ? "ring-2 ring-amber-400/80 shadow-[0_0_24px_rgba(251,191,36,0.22)]" : ""
+          }`}
+        >
         <div className="flex items-center gap-3 min-w-0 pr-2">
           {thumbnailUrl && !thumbnailUrl.startsWith("icon:") ? (
             /* eslint-disable-next-line @next/next/no-img-element */
@@ -693,6 +750,7 @@ export function LinkPill({
           />
         </div>
       </a>
+      )}
 
       {/* Modals for Gated Content */}
       <AgeGateModal
@@ -700,6 +758,8 @@ export function LinkPill({
         onClose={() => setShowAgeGate(false)}
         linkTitle={title}
         onConfirm={handleAgeConfirmed}
+        kineticMode={isKineticMode}
+        accentColor={surface.accentColor}
       />
 
       <ProtectedLinkModal
@@ -708,6 +768,8 @@ export function LinkPill({
         linkId={id}
         linkTitle={title}
         onSuccess={handleUnlockSuccess}
+        kineticMode={isKineticMode}
+        accentColor={surface.accentColor}
       />
     </>
   );

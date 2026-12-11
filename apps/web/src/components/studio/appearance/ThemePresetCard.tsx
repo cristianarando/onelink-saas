@@ -2,7 +2,14 @@
 
 import React from "react";
 import { Check, Sparkles } from "lucide-react";
-import type { BgPattern, CardSurfaceStyle } from "@repo/shared";
+import type {
+  BgPattern,
+  CardSurfaceStyle,
+  HeroStyle,
+  ParticleEffect,
+  SocialChipsStyle,
+  TitleEffect,
+} from "@repo/shared";
 import { isLightColor } from "@/lib/theme-contrast";
 import {
   getSubstrateBackgroundLayers,
@@ -17,6 +24,13 @@ export interface ThemePreset {
   bgPattern?: BgPattern;
   cardStyle?: CardSurfaceStyle;
   accentColor?: string;
+  particleEffect?: ParticleEffect;
+  titleEffect?: TitleEffect;
+  heroStyle?: HeroStyle;
+  heroBannerUrl?: string | null;
+  socialStyle?: SocialChipsStyle;
+  scrollAutoActivate?: boolean;
+  stickyMobileBar?: boolean;
   btnStyle: "FILLED" | "OUTLINE" | "SHADOW" | "ROUNDED" | "GLASS";
   btnColor: string;
   btnTextColor: string;
@@ -68,6 +82,7 @@ export function ThemePresetCard({
       preset.cardStyle === "NEO_BRUTALIST" || preset.btnStyle === "SHADOW"
         ? `2px 2px 0px ${isLight ? "#09090b" : preset.accentColor || "#fafafa"}`
         : buttonSurface.style.boxShadow,
+    transform: preset.cardStyle === "KINETIC_SLASH" ? "skewX(-6deg)" : undefined,
   });
 
   return (

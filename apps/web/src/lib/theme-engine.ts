@@ -22,6 +22,13 @@ export interface SurfaceThemeInput {
   cardStyle?: string | null;
   heroArtwork?: string | null;
   accentColor?: string | null;
+  particleEffect?: string | null;
+  titleEffect?: string | null;
+  heroStyle?: string | null;
+  heroBannerUrl?: string | null;
+  socialStyle?: string | null;
+  scrollAutoActivate?: boolean | null;
+  stickyMobileBar?: boolean | null;
   btnStyle?: string | null;
   btnColor?: string | null;
   btnTextColor?: string | null;
@@ -38,6 +45,13 @@ export interface ResolvedSurfaceTheme {
   cardStyle: string;
   heroArtwork: string;
   accentColor: string;
+  particleEffect: string;
+  titleEffect: string;
+  heroStyle: string;
+  heroBannerUrl: string | null;
+  socialStyle: string;
+  scrollAutoActivate: boolean;
+  stickyMobileBar: boolean;
   isImage: boolean;
   isGradient: boolean;
   isPageLight: boolean;
@@ -178,13 +192,26 @@ export function resolveSurfaceTheme(
   const heroArtwork = theme?.heroArtwork?.trim() || "none";
   const rawBtnHex = !btnColor.toLowerCase().startsWith("rgba") ? btnColor : null;
   const accentColor = theme?.accentColor?.trim() || rawBtnHex || "#10b981";
+  const particleEffect = (theme?.particleEffect || "NONE").toUpperCase();
+  const titleEffect = (theme?.titleEffect || "STATIC").toUpperCase();
+  const heroStyle = (theme?.heroStyle || "COMPACT").toUpperCase();
+  const heroBannerUrl =
+    typeof theme?.heroBannerUrl === "string" &&
+    theme.heroBannerUrl.trim().length > 0
+      ? theme.heroBannerUrl.trim()
+      : null;
+  const socialStyle = (theme?.socialStyle || "DEFAULT").toUpperCase();
+  const scrollAutoActivate = Boolean(theme?.scrollAutoActivate);
+  const stickyMobileBar = Boolean(theme?.stickyMobileBar);
 
   const isEffectiveBtnLight =
     cardStyle === "MINIMAL" || cardStyle === "GLASS"
       ? isPageLight
-      : btnStyle === "OUTLINE" || btnStyle === "GLASS"
-        ? isPageLight
-        : isLightColor(btnColor);
+      : cardStyle === "KINETIC_SLASH"
+        ? isPageLight && btnColor.toLowerCase().startsWith("rgba")
+        : btnStyle === "OUTLINE" || btnStyle === "GLASS"
+          ? isPageLight
+          : isLightColor(btnColor);
 
   return {
     bgValue,
@@ -194,6 +221,13 @@ export function resolveSurfaceTheme(
     cardStyle,
     heroArtwork,
     accentColor,
+    particleEffect,
+    titleEffect,
+    heroStyle,
+    heroBannerUrl,
+    socialStyle,
+    scrollAutoActivate,
+    stickyMobileBar,
     isImage,
     isGradient,
     isPageLight,
@@ -440,6 +474,40 @@ export function getSurfaceButtonStyle(
         borderRadius: baseRadius,
         border: `2px solid ${hardInk}`,
         boxShadow: `4px 4px 0px ${hardInk}`,
+      },
+    };
+  }
+
+  if (cardStyle === "KINETIC_SLASH") {
+    const kineticSurface = btnColor.toLowerCase().startsWith("rgba")
+      ? isPageLight
+        ? "#ffffff"
+        : "#121215"
+      : btnColor;
+    const sharpRadius = `${Math.min(btnRadius, 6)}px`;
+    const subtleEdge = isPageLight
+      ? "rgba(15, 23, 42, 0.14)"
+      : "rgba(255, 255, 255, 0.12)";
+    const effectiveTextColor =
+      getContrastRatio(btnTextColor, kineticSurface, bgValue) >= 4.5
+        ? btnTextColor
+        : suggestAccessibleTextColor(kineticSurface, bgValue);
+
+    return {
+      effectiveTextColor,
+      effectiveSurfaceColor: kineticSurface,
+      isEffectiveBtnLight: isLightColor(kineticSurface),
+      style: {
+        backgroundColor: kineticSurface,
+        color: effectiveTextColor,
+        borderRadius: sharpRadius,
+        borderTop: `1px solid ${subtleEdge}`,
+        borderRight: `1px solid ${subtleEdge}`,
+        borderBottom: `1px solid ${subtleEdge}`,
+        borderLeft: `3px solid ${accentColor || "#10b981"}`,
+        boxShadow: isPageLight
+          ? "0 4px 14px rgba(15, 23, 42, 0.06)"
+          : "0 6px 18px rgba(0, 0, 0, 0.35)",
       },
     };
   }
