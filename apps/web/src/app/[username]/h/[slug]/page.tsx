@@ -1,4 +1,4 @@
-import React, { cache } from "react";
+import React, { Suspense, cache } from "react";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { getApiBaseUrl } from "@/lib/api-config";
@@ -59,7 +59,20 @@ export async function generateMetadata({
   };
 }
 
-export default async function PublicHubPage({
+function HubPageSkeleton() {
+  return (
+    <div className="min-h-screen bg-[#09090b] flex flex-col items-center justify-center p-6">
+      <div className="w-full max-w-xl space-y-4 animate-pulse">
+        <div className="h-44 w-full rounded-2xl bg-zinc-900 border border-white/10" />
+        <div className="h-6 w-2/3 rounded-lg bg-zinc-900" />
+        <div className="h-14 w-full rounded-2xl bg-zinc-900" />
+        <div className="h-14 w-full rounded-2xl bg-zinc-900" />
+      </div>
+    </div>
+  );
+}
+
+async function PublicHubContent({
   params,
 }: {
   params: Promise<{ username: string; slug: string }>;
@@ -75,5 +88,17 @@ export default async function PublicHubPage({
       <PageViewTracker profileId={data.profile.id} />
       <HubMicroLandingView data={data} />
     </>
+  );
+}
+
+export default function PublicHubPage({
+  params,
+}: {
+  params: Promise<{ username: string; slug: string }>;
+}) {
+  return (
+    <Suspense fallback={<HubPageSkeleton />}>
+      <PublicHubContent params={params} />
+    </Suspense>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
@@ -19,7 +19,7 @@ import {
   type InvitePreview,
 } from "@/lib/api-client";
 
-export default function AcceptInvitePage() {
+function AcceptInviteContent() {
   const params = useParams<{ token: string }>();
   const router = useRouter();
   const token = typeof params?.token === "string" ? params.token : "";
@@ -288,5 +288,21 @@ export default function AcceptInvitePage() {
         )}
       </div>
     </div>
+  );
+}
+
+export default function AcceptInvitePage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#09090b] text-white flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-2xl border border-white/10 bg-zinc-900/70 p-6 flex items-center justify-center">
+            <Loader2 className="w-5 h-5 animate-spin text-zinc-400" />
+          </div>
+        </div>
+      }
+    >
+      <AcceptInviteContent />
+    </Suspense>
   );
 }
