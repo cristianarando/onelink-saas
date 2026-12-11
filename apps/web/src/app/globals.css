@@ -267,17 +267,39 @@ body {
 }
 
 .ol-kinetic-card:hover .ol-kinetic-slash-bar::before,
+.ol-kinetic-card:focus-visible .ol-kinetic-slash-bar::before,
 .ol-kinetic-card:focus-within .ol-kinetic-slash-bar::before,
 .ol-kinetic-card[data-kinetic-active="true"] .ol-kinetic-slash-bar::before {
   transform: scaleX(1);
 }
 
 .ol-kinetic-card:hover .ol-kinetic-slash-bar-label,
+.ol-kinetic-card:focus-visible .ol-kinetic-slash-bar-label,
 .ol-kinetic-card:focus-within .ol-kinetic-slash-bar-label,
 .ol-kinetic-card[data-kinetic-active="true"] .ol-kinetic-slash-bar-label {
   color: var(--ol-kinetic-contrast, #09090b);
   font-weight: 800;
   font-style: italic;
+}
+
+.ol-kinetic-card:focus-visible,
+.ol-kinetic-compact-card:focus-visible {
+  outline: 2px solid var(--ol-kinetic-accent, #fafafa);
+  outline-offset: 2px;
+}
+
+.ol-kinetic-compact-rail {
+  opacity: 0.78;
+  transform: skewX(-6deg) scaleX(1);
+  transform-origin: left center;
+  transition: transform 180ms ease, opacity 180ms ease;
+}
+
+.ol-kinetic-compact-card:hover .ol-kinetic-compact-rail,
+.ol-kinetic-compact-card:focus-visible .ol-kinetic-compact-rail,
+.ol-kinetic-compact-card[data-kinetic-active="true"] .ol-kinetic-compact-rail {
+  opacity: 1;
+  transform: skewX(-6deg) scaleX(1.75);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -291,7 +313,9 @@ body {
     background-image: none;
     color: inherit;
   }
-  .ol-kinetic-slash-bar::before {
+  .ol-kinetic-slash-bar::before,
+  .ol-kinetic-compact-rail,
+  .ol-kinetic-card {
     transition-duration: 0.01ms !important;
   }
 }

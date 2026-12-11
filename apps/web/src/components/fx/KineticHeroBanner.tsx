@@ -15,7 +15,6 @@ export interface KineticHeroBannerProps {
 export function KineticHeroBanner({
   heroBannerUrl,
   displayName,
-  canvasColor = "#09090b",
   accentColor = "#10b981",
   compactPreview = false,
   className = "",
@@ -23,21 +22,27 @@ export function KineticHeroBanner({
   const [imgFailed, setImgFailed] = useState(false);
   const safeBanner = isSafeWallpaperUrl(heroBannerUrl) ? heroBannerUrl : null;
   const showImage = Boolean(safeBanner && !imgFailed);
-  const safeCanvas = canvasColor.trim().startsWith("linear-gradient")
-    ? "rgba(9, 9, 11, 0.96)"
-    : canvasColor;
-  const glowA = hexToRgba(accentColor, 0.34) || "rgba(16, 185, 129, 0.34)";
-  const glowB = hexToRgba(accentColor, 0.16) || "rgba(16, 185, 129, 0.16)";
+  const glowA = hexToRgba(accentColor, 0.24) || "rgba(16, 185, 129, 0.24)";
+  const glowB = hexToRgba(accentColor, 0.1) || "rgba(16, 185, 129, 0.1)";
+  const sizingClass = showImage
+    ? compactPreview
+      ? "h-28"
+      : "h-[min(28vh,13rem)] sm:h-[min(34vh,16rem)]"
+    : compactPreview
+      ? "aspect-[3.25/1] min-h-[86px] max-h-[104px]"
+      : "aspect-[3.25/1] min-h-[96px] max-h-[118px]";
+  const bottomFadeMask = showImage
+    ? "linear-gradient(180deg, rgba(0,0,0,1) 52%, rgba(0,0,0,0.68) 78%, rgba(0,0,0,0) 100%)"
+    : "linear-gradient(180deg, rgba(0,0,0,1) 24%, rgba(0,0,0,0.72) 60%, rgba(0,0,0,0) 100%)";
 
   return (
     <div
       aria-hidden="true"
-      className={`relative w-full overflow-hidden ${
-        compactPreview
-          ? "h-24"
-          : "h-[min(34vh,17rem)] sm:h-[min(42vh,22rem)]"
-      } ${className}`}
-      style={{ backgroundColor: safeCanvas }}
+      className={`relative w-full overflow-hidden ${sizingClass} ${className}`}
+      style={{
+        WebkitMaskImage: bottomFadeMask,
+        maskImage: bottomFadeMask,
+      }}
     >
       {showImage && safeBanner ? (
         /* eslint-disable-next-line @next/next/no-img-element */
@@ -54,25 +59,17 @@ export function KineticHeroBanner({
         <div
           className="h-full w-full"
           style={{
-            backgroundImage: `radial-gradient(ellipse 75% 85% at 24% 25%, ${glowA}, transparent 70%), radial-gradient(ellipse 70% 80% at 80% 20%, ${glowB}, transparent 68%)`,
+            backgroundImage: `radial-gradient(ellipse 68% 90% at 24% 18%, ${glowA}, transparent 72%), radial-gradient(ellipse 64% 85% at 78% 12%, ${glowB}, transparent 70%)`,
           }}
         />
       )}
 
       {/* Subtle architectural scanline sheen */}
       <div
-        className="pointer-events-none absolute inset-0 opacity-20"
+        className="pointer-events-none absolute inset-0 opacity-15"
         style={{
           backgroundImage:
-            "repeating-linear-gradient(0deg, transparent, transparent 3px, rgba(255,255,255,0.04) 4px)",
-        }}
-      />
-
-      {/* Smooth 55% bottom melt into page canvas */}
-      <div
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-[62%]"
-        style={{
-          backgroundImage: `linear-gradient(180deg, transparent 0%, ${safeCanvas} 92%)`,
+            "repeating-linear-gradient(0deg, transparent, transparent 3px, rgba(255,255,255,0.035) 4px)",
         }}
       />
     </div>

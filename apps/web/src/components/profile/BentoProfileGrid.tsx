@@ -387,7 +387,7 @@ export function BentoProfileGrid({
           ))}
         </div>
       ) : (
-        <div className={`flex flex-col ${isList ? "gap-2" : "gap-3.5"}`}>
+        <div className={`flex flex-col ${isList ? "gap-1.5" : "gap-3.5"}`}>
           {visibleLinks.map((link, idx) => renderCard(link, idx, false))}
         </div>
       )}

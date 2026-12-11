@@ -447,7 +447,7 @@ async function ProfileContent({
   const containerStyle: React.CSSProperties = {
     ...bgLayers.containerStyle,
     color: textColor,
-    fontFamily: surface.fontFamily,
+    fontFamily: surface.bodyFontFamily,
   };
 
   const displayName = profile.title || `@${cleanUsername}`;
@@ -456,7 +456,7 @@ async function ProfileContent({
   return (
     <div
       style={containerStyle}
-      className="relative min-h-screen flex flex-col justify-between overflow-x-clip selection:bg-white/20 selection:text-white transition-colors duration-300"
+      className="relative min-h-screen flex flex-col justify-between overflow-x-clip scroll-pt-16 selection:bg-white/20 selection:text-white transition-colors duration-300"
     >
       {(bgLayers.wallpaperStyle || bgLayers.scrimStyle || bgLayers.patternStyle) && (
         <div
@@ -530,7 +530,11 @@ async function ProfileContent({
 
       {/* Main Content Column */}
       <main
-        className={`w-full ${containerMaxWidthClass} mx-auto px-4 flex-1 relative z-10 pt-8 pb-12 ${
+        className={`w-full ${containerMaxWidthClass} mx-auto px-4 flex-1 relative z-10 ${
+          !isBentoLayout && surface.heroStyle === "FULL_BLEED"
+            ? "pt-3 pb-12"
+            : "pt-6 pb-12"
+        } ${
           isBentoLayout
             ? "flex flex-col lg:flex-row lg:items-start gap-8"
             : "flex flex-col items-center"
@@ -545,7 +549,7 @@ async function ProfileContent({
                 (isPageLight
                   ? "lg:bg-white/75 lg:border-black/10"
                   : "lg:bg-black/35 lg:border-white/10")
-              : "w-full mb-8"
+              : `w-full ${isListLayout || surface.heroStyle === "FULL_BLEED" ? "mb-5" : "mb-8"}`
           }`}
         >
           {surface.heroStyle === "FULL_BLEED" && (
@@ -554,7 +558,7 @@ async function ProfileContent({
               displayName={displayName}
               canvasColor={bgValue}
               accentColor={surface.accentColor}
-              className="-mx-4 mb-4 w-[calc(100%+2rem)] sm:rounded-2xl"
+              className="-mx-4 mb-0 w-[calc(100%+2rem)] sm:rounded-t-2xl"
             />
           )}
 
@@ -570,7 +574,13 @@ async function ProfileContent({
           />
 
           {/* Avatar with Glow Effect */}
-          <div className="relative mb-4">
+          <div
+            className={`relative z-10 ${
+              surface.heroStyle === "FULL_BLEED" && surface.heroArtwork === "none"
+                ? "-mt-10 mb-3"
+                : "mb-4"
+            }`}
+          >
             <div
               className={`w-24 h-24 rounded-full p-0.5 bg-linear-to-tr ${
                 isPageLight
@@ -607,6 +617,7 @@ async function ProfileContent({
               accentColor={surface.accentColor}
               as="h1"
               className="text-xl md:text-2xl font-bold tracking-tight"
+              style={{ fontFamily: surface.headingFontFamily, color: textColor }}
             />
           </div>
           <p
@@ -621,7 +632,7 @@ async function ProfileContent({
           {profile.bio && (
             <p
               className={`text-sm max-w-90 leading-relaxed mt-1 ${
-                isPageLight ? "text-zinc-600" : "text-zinc-400"
+                isPageLight ? "text-zinc-700" : "text-zinc-300"
               }`}
             >
               {profile.bio}

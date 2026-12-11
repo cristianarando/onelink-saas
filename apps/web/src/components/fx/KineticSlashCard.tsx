@@ -4,8 +4,8 @@ import React from "react";
 import { ChevronRight, Clock, Sparkles } from "lucide-react";
 import { renderLinkIcon } from "@/components/studio/IconHelper";
 import {
-  getContrastRatio,
-  hexToRgba,
+  getThemeAccentPillStyle,
+  getThemeSpotlightShadow,
   suggestAccessibleTextColor,
 } from "@/lib/theme-engine";
 import { useScrollCenterActivation } from "./useScrollCenterActivation";
@@ -25,6 +25,30 @@ function formatSlashMeta(url: string | null, fallbackLabel: string): string {
   }
 }
 
+function detectAutoMetaBadge(
+  url: string | null,
+  badge?: string | null
+): string | null {
+  if (badge && badge.trim().length > 0) {
+    return badge.trim();
+  }
+  if (!url) return null;
+  const trimmed = url.trim();
+  if (!trimmed || trimmed === "#") return null;
+  try {
+    const normalized = /^https?:\/\//i.test(trimmed)
+      ? trimmed
+      : `https://${trimmed}`;
+    const parsed = new URL(normalized);
+    if (parsed.pathname.toLowerCase().endsWith(".pdf")) {
+      return "PDF";
+    }
+  } catch {
+    // Ignore invalid URLs
+  }
+  return null;
+}
+
 export interface KineticSlashCardProps {
   title: string;
   url: string | null;
@@ -38,6 +62,7 @@ export interface KineticSlashCardProps {
   textColor: string;
   isEffectiveBtnLight: boolean;
   cardIndex?: number;
+  compact?: boolean;
   scrollAutoActivate?: boolean;
   targetBlank?: boolean;
   actionLabel?: string;
@@ -56,7 +81,7 @@ export function KineticSlashCard({
   surfaceStyle,
   textColor,
   isEffectiveBtnLight,
-  cardIndex = 0,
+  compact = false,
   scrollAutoActivate = false,
   targetBlank = true,
   actionLabel = "Open",
@@ -67,13 +92,97 @@ export function KineticSlashCard({
 
   const accent = accentColor?.trim() || "#10b981";
   const accentContrast = suggestAccessibleTextColor(accent);
-  const staggerClass = cardIndex % 2 === 1 ? "ml-2 sm:ml-3.5" : "";
-  const spotlightSurfaceRef = isEffectiveBtnLight ? "#ffffff" : "#121215";
-  const spotlightColor =
-    getContrastRatio(accent, spotlightSurfaceRef) >= 3 ? accent : textColor;
+  const accentPillStyle = getThemeAccentPillStyle(
+    accent,
+    isEffectiveBtnLight,
+    textColor
+  );
+  const effectiveBadge = detectAutoMetaBadge(url, badge);
+
+  if (compact && !isFeatured) {
+    const compactBorder = isEffectiveBtnLight
+      ? "1px solid rgba(15, 23, 42, 0.14)"
+      : "1px solid rgba(255, 255, 255, 0.12)";
+
+    return (
+      <a
+        ref={ref}
+        href={href}
+        target={targetBlank ? "_blank" : undefined}
+        rel={targetBlank ? "noopener noreferrer" : undefined}
+        onClick={onClick}
+        data-kinetic-active={isCenterActive ? "true" : undefined}
+        style={
+          {
+            ...surfaceStyle,
+            borderLeft: compactBorder,
+            "--ol-kinetic-accent": accent,
+            "--ol-kinetic-contrast": accentContrast,
+          } as React.CSSProperties
+        }
+        className="ol-kinetic-compact-card group relative flex items-center justify-between w-full min-h-12 pl-4 pr-3.5 py-2 overflow-hidden scroll-mt-16 transition-colors duration-150 hover:brightness-110"
+      >
+        <span
+          aria-hidden="true"
+          className="ol-kinetic-compact-rail pointer-events-none absolute inset-y-0 left-0 w-1.5 -ml-0.5"
+          style={{ backgroundColor: accent }}
+        />
+
+        <div className="flex items-center gap-2.5 min-w-0 pr-2">
+          {thumbnailUrl && !thumbnailUrl.startsWith("icon:") ? (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img
+              src={thumbnailUrl}
+              alt=""
+              className="w-7 h-7 rounded-sm object-cover shrink-0 border border-white/15"
+            />
+          ) : (
+            <div
+              className={`w-7 h-7 rounded-sm flex items-center justify-center text-current opacity-85 shrink-0 ${
+                isEffectiveBtnLight ? "bg-black/8" : "bg-white/10"
+              }`}
+            >
+              {renderLinkIcon(thumbnailUrl || null, url, "w-3.5 h-3.5")}
+            </div>
+          )}
+          <span
+            className="text-sm md:text-[15px] font-semibold leading-snug line-clamp-2 tracking-tight"
+            style={{ color: textColor }}
+          >
+            {title}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          {countdownLabel && (
+            <span
+              style={accentPillStyle}
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm border text-[10px] font-mono font-semibold"
+            >
+              <Clock className="w-2.5 h-2.5" />
+              <span>{countdownLabel}</span>
+            </span>
+          )}
+          {effectiveBadge && (
+            <span
+              style={accentPillStyle}
+              className="px-1.5 py-0.5 rounded-sm border text-[10px] font-mono font-bold uppercase tracking-wider"
+            >
+              {effectiveBadge}
+            </span>
+          )}
+          <ChevronRight
+            className="w-4 h-4 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all"
+            style={{ color: textColor }}
+          />
+        </div>
+      </a>
+    );
+  }
+
   const slashMeta = formatSlashMeta(
     url,
-    actionLabel === "Explore Hub" ? "micro-landing hub" : "direct destination",
+    actionLabel === "Explore Hub" ? "micro-landing hub" : "direct destination"
   );
 
   return (
@@ -92,12 +201,12 @@ export function KineticSlashCard({
           "--ol-kinetic-contrast": accentContrast,
           ...(isFeatured
             ? {
-                boxShadow: `0 0 0 1px ${hexToRgba(accent, 0.55) || accent}, 0 8px 24px ${hexToRgba(accent, 0.16) || "rgba(0,0,0,0.28)"}`,
+                boxShadow: getThemeSpotlightShadow(accent),
               }
             : {}),
         } as React.CSSProperties
       }
-      className={`ol-kinetic-card group relative flex flex-col w-full overflow-hidden transition-transform duration-150 hover:-translate-y-0.5 ${staggerClass}`}
+      className="ol-kinetic-card group relative flex flex-col mx-1.5 w-[calc(100%-0.75rem)] overflow-hidden scroll-mt-16 transition-transform duration-150 hover:-translate-y-0.5"
     >
       <div
         className="flex items-center justify-between w-full px-4 py-3"
@@ -121,7 +230,7 @@ export function KineticSlashCard({
             </div>
           )}
           <span
-            className="text-sm md:text-base font-semibold truncate tracking-tight"
+            className="text-sm md:text-base font-semibold leading-snug line-clamp-2 tracking-tight"
             style={{ color: textColor }}
           >
             {title}
@@ -131,13 +240,7 @@ export function KineticSlashCard({
         <div className="flex items-center gap-1.5 shrink-0">
           {isFeatured && (
             <span
-              style={{
-                backgroundColor:
-                  hexToRgba(accent, 0.16) || "rgba(16, 185, 129, 0.16)",
-                borderColor:
-                  hexToRgba(accent, 0.45) || "rgba(16, 185, 129, 0.45)",
-                color: spotlightColor,
-              }}
+              style={accentPillStyle}
               className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm border text-[10px] font-mono font-bold uppercase tracking-wider"
             >
               <Sparkles className="w-2.5 h-2.5" />
@@ -145,20 +248,20 @@ export function KineticSlashCard({
             </span>
           )}
           {countdownLabel && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-blue-500/20 border border-blue-400/30 text-blue-200 text-[10px] font-mono font-semibold">
+            <span
+              style={accentPillStyle}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm border text-[10px] font-mono font-semibold"
+            >
               <Clock className="w-2.5 h-2.5" />
               <span>{countdownLabel}</span>
             </span>
           )}
-          {badge && (
+          {effectiveBadge && (
             <span
-              className={`px-2 py-0.5 rounded-sm text-[10px] font-mono font-bold uppercase tracking-wider ${
-                isEffectiveBtnLight
-                  ? "bg-black/10 border border-black/15 text-zinc-950"
-                  : "bg-white/15 border border-white/20 text-white"
-              }`}
+              style={accentPillStyle}
+              className="px-2 py-0.5 rounded-sm border text-[10px] font-mono font-bold uppercase tracking-wider"
             >
-              {badge}
+              {effectiveBadge}
             </span>
           )}
         </div>

@@ -45,10 +45,10 @@ export function AppearanceLayoutTab({
           <div>
             <h2 className="text-sm font-semibold text-white flex items-center space-x-2">
               <LayoutGrid className="w-4 h-4 text-emerald-400" />
-              <span>Desktop Layout &amp; Public Filters</span>
+              <span>Layout, Density &amp; Public Filters</span>
             </h2>
             <p className="text-xs text-zinc-400 mt-0.5">
-              Choose how your creator page adapts on desktop and enable live visitor filtering
+              Choose card density on mobile &amp; desktop and enable live visitor filtering
             </p>
           </div>
           {!isProOrHigher && (

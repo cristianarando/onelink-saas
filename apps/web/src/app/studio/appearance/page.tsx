@@ -108,7 +108,12 @@ const LAYOUT_MODE_OPTIONS: readonly LayoutModeOption[] = [
   { id: "CLASSIC", label: "Classic Column", description: "Centered 480px stack", isPro: false },
   { id: "BENTO", label: "Desktop Bento", description: "Sticky sidebar + 3-col grid", isPro: true },
   { id: "GROUPED", label: "Grouped Sections", description: "Organized by category", isPro: true },
-  { id: "LIST", label: "Compact Directory", description: "Minimal dense rows", isPro: true },
+  {
+    id: "LIST",
+    label: "Compact Directory",
+    description: "Dense ~50px rows on mobile & desktop (Spotlight cards stay hero)",
+    isPro: true,
+  },
 ];
 
 const PRESET_AVATARS = [
@@ -929,6 +934,9 @@ export default function StudioAppearancePage() {
     setSocialStyle(nextSocialStyle);
     setScrollAutoActivate(nextScrollActivate);
     setStickyMobileBar(nextStickyBar);
+    if (preset.layoutMode) {
+      setLayoutMode(preset.layoutMode);
+    }
     setHeroArtwork("none");
     if (preset.bgType !== "IMAGE") {
       setBgBlur(0);

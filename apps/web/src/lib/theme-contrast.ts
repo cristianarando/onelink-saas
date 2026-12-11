@@ -242,3 +242,18 @@ export function resolveThemeFontFamily(fontFamily?: string | null): string {
       return "var(--font-geist-sans), sans-serif";
   }
 }
+
+/**
+ * Pairs high-contrast editorial display typefaces with clean geometric/grotesk
+ * body stacks for bios, metadata, and compact links while keeping standard fonts unified.
+ */
+export function resolveBodyFontFamily(fontFamily?: string | null): string {
+  switch ((fontFamily || "Geist").trim()) {
+    case "Cinzel":
+      return "var(--font-space-grotesk), sans-serif";
+    case "Playfair Display":
+      return "var(--font-inter), sans-serif";
+    default:
+      return resolveThemeFontFamily(fontFamily);
+  }
+}

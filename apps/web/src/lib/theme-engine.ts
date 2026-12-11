@@ -3,6 +3,7 @@ import { sanitizeProWidgetsConfig, type ProWidgetsConfig } from "@repo/shared";
 import {
   getContrastRatio,
   isLightColor,
+  resolveBodyFontFamily,
   resolveThemeFontFamily,
   suggestAccessibleTextColor,
 } from "./theme-contrast";
@@ -10,6 +11,7 @@ import {
 export {
   getContrastRatio,
   isLightColor,
+  resolveBodyFontFamily,
   resolveThemeFontFamily,
   suggestAccessibleTextColor,
 };
@@ -68,6 +70,8 @@ export interface ResolvedSurfaceTheme {
   btnRadius: number;
   textColor: string;
   fontFamily: string;
+  headingFontFamily: string;
+  bodyFontFamily: string;
   isEffectiveBtnLight: boolean;
 }
 
@@ -186,6 +190,8 @@ export function resolveSurfaceTheme(
 
   const textColor = theme?.textColor?.trim() || "#fafafa";
   const fontFamily = resolveThemeFontFamily(theme?.fontFamily);
+  const headingFontFamily = fontFamily;
+  const bodyFontFamily = resolveBodyFontFamily(theme?.fontFamily);
   const bgPattern = (theme?.bgPattern || "MINIMAL").toUpperCase();
   const bgScrimOpacity =
     typeof theme?.bgScrimOpacity === "number"
@@ -255,8 +261,48 @@ export function resolveSurfaceTheme(
     btnRadius,
     textColor,
     fontFamily,
+    headingFontFamily,
+    bodyFontFamily,
     isEffectiveBtnLight,
   };
+}
+
+/**
+ * Builds an accessible pill surface derived from the active theme accent instead of hardcoded status hues.
+ */
+export function getThemeAccentPillStyle(
+  accentColor: string | null | undefined,
+  isSurfaceLight: boolean,
+  fallbackTextColor: string
+): CSSProperties {
+  const accent = accentColor?.trim() || fallbackTextColor;
+  const surfaceRef = isSurfaceLight ? "#ffffff" : "#121215";
+  const ink =
+    getContrastRatio(accent, surfaceRef) >= 4.5 ? accent : fallbackTextColor;
+  const fill =
+    hexToRgba(accent, isSurfaceLight ? 0.12 : 0.14) ||
+    (isSurfaceLight ? "rgba(15, 23, 42, 0.08)" : "rgba(255, 255, 255, 0.12)");
+  const border =
+    hexToRgba(accent, isSurfaceLight ? 0.34 : 0.38) ||
+    (isSurfaceLight ? "rgba(15, 23, 42, 0.22)" : "rgba(255, 255, 255, 0.26)");
+
+  return {
+    backgroundColor: fill,
+    borderColor: border,
+    color: ink,
+  };
+}
+
+/**
+ * Returns a consistent Spotlight ring/glow shadow bound to the active theme accent.
+ */
+export function getThemeSpotlightShadow(
+  accentColor: string | null | undefined
+): string {
+  const accent = accentColor?.trim() || "#fafafa";
+  const ring = hexToRgba(accent, 0.58) || accent;
+  const glow = hexToRgba(accent, 0.16) || "rgba(0, 0, 0, 0.28)";
+  return `0 0 0 1px ${ring}, 0 10px 26px ${glow}`;
 }
 
 /**
@@ -340,13 +386,16 @@ export function getSubstrateBackgroundLayers(
     };
   } else if (bgPattern === "CONTOUR") {
     const ringInk =
-      hexToRgba(patternAccent, isPageLight ? 0.14 : 0.16) ||
-      (isPageLight ? "rgba(15, 23, 42, 0.12)" : "rgba(16, 185, 129, 0.14)");
+      hexToRgba(patternAccent, isPageLight ? 0.085 : 0.075) ||
+      (isPageLight ? "rgba(15, 23, 42, 0.08)" : "rgba(250, 250, 250, 0.07)");
     const faintRingInk =
-      hexToRgba(patternAccent, isPageLight ? 0.07 : 0.08) ||
-      "rgba(16, 185, 129, 0.07)";
+      hexToRgba(patternAccent, isPageLight ? 0.04 : 0.038) ||
+      "rgba(250, 250, 250, 0.035)";
+    const centerVeil = isPageLight
+      ? "rgba(255, 255, 255, 0.45)"
+      : "rgba(9, 9, 11, 0.56)";
     patternStyle = {
-      backgroundImage: `repeating-radial-gradient(circle at 18% 22%, transparent 0, transparent 22px, ${ringInk} 23px, transparent 24px), repeating-radial-gradient(circle at 84% 78%, transparent 0, transparent 28px, ${faintRingInk} 29px, transparent 30px)`,
+      backgroundImage: `radial-gradient(ellipse 68% 74% at 50% 42%, ${centerVeil} 0%, transparent 100%), repeating-radial-gradient(circle at 18% 22%, transparent 0, transparent 22px, ${ringInk} 23px, transparent 24px), repeating-radial-gradient(circle at 84% 78%, transparent 0, transparent 28px, ${faintRingInk} 29px, transparent 30px)`,
     };
   }
 

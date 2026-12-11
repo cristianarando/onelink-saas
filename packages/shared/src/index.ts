@@ -1321,6 +1321,7 @@ export interface CanonicalThemePreset {
   socialStyle?: SocialChipsStyle;
   scrollAutoActivate?: boolean;
   stickyMobileBar?: boolean;
+  layoutMode?: ProfileLayoutMode;
   btnStyle: 'FILLED' | 'OUTLINE' | 'SHADOW' | 'ROUNDED' | 'GLASS';
   btnColor: string;
   btnTextColor: string;
@@ -1603,6 +1604,7 @@ export const CANONICAL_THEME_PRESETS: CanonicalThemePreset[] = [
     socialStyle: 'KINETIC_WAVE',
     scrollAutoActivate: true,
     stickyMobileBar: true,
+    layoutMode: 'LIST',
     btnStyle: 'FILLED',
     btnColor: '#121215',
     btnTextColor: '#fafafa',
@@ -1625,6 +1627,7 @@ export const CANONICAL_THEME_PRESETS: CanonicalThemePreset[] = [
     socialStyle: 'KINETIC_WAVE',
     scrollAutoActivate: true,
     stickyMobileBar: true,
+    layoutMode: 'LIST',
     btnStyle: 'FILLED',
     btnColor: '#18181b',
     btnTextColor: '#fafafa',
@@ -1647,6 +1650,7 @@ export const CANONICAL_THEME_PRESETS: CanonicalThemePreset[] = [
     socialStyle: 'KINETIC_WAVE',
     scrollAutoActivate: true,
     stickyMobileBar: true,
+    layoutMode: 'LIST',
     btnStyle: 'FILLED',
     btnColor: '#111614',
     btnTextColor: '#ecfdf5',

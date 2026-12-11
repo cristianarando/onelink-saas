@@ -7,6 +7,7 @@ import type {
   CardSurfaceStyle,
   HeroStyle,
   ParticleEffect,
+  ProfileLayoutMode,
   SocialChipsStyle,
   TitleEffect,
 } from "@repo/shared";
@@ -31,6 +32,7 @@ export interface ThemePreset {
   socialStyle?: SocialChipsStyle;
   scrollAutoActivate?: boolean;
   stickyMobileBar?: boolean;
+  layoutMode?: ProfileLayoutMode;
   btnStyle: "FILLED" | "OUTLINE" | "SHADOW" | "ROUNDED" | "GLASS";
   btnColor: string;
   btnTextColor: string;
