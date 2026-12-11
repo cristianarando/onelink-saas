@@ -1,6 +1,12 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { SentinelAiService } from '../sentinel-ai/sentinel-ai.service';
 import { NotFoundException, ForbiddenException } from '@nestjs/common';
+import { Prisma } from '@repo/prisma';
+import {
+  DEFAULT_PRO_WIDGETS_CONFIG,
+  ProWidgetsConfigSchema,
+  parseAudioWidgetSource,
+} from '@repo/shared';
 import { ProfileService } from './profile.service';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { RedisService } from '../../infrastructure/cache/redis.service';
@@ -633,6 +639,105 @@ describe('ProfileService', () => {
       const res = await service.getPublicHub('alexrivera', 'my-project');
       expect(res.hub.hubSlug).toBe('my-project');
       expect(res.hub.hubConfig).toBeNull();
+    });
+
+    it('should enforce Creator Pro tier gate for Pro Widgets and validate audio/CTA payloads', async () => {
+      expect(parseAudioWidgetSource('https://cdn.example.com/set.mp3')).toEqual({
+        kind: 'direct-audio',
+        audioUrl: 'https://cdn.example.com/set.mp3',
+        format: 'MP3',
+      });
+      expect(
+        parseAudioWidgetSource('https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT'),
+      ).toMatchObject({ kind: 'spotify' });
+      expect(parseAudioWidgetSource('javascript:alert(1)')).toBeNull();
+      expect(() =>
+        ProWidgetsConfigSchema.parse({
+          metricTile: { githubTarget: 'https://evil.com/x' },
+        }),
+      ).toThrow();
+
+      // Free plan rejected when enabling a Pro Widget
+      prisma.profile.findUnique.mockResolvedValue({
+        id: mockProfile.id,
+        userId: mockProfile.userId,
+        username: mockProfile.username,
+      });
+      prisma.user.findUnique.mockResolvedValue({ email: 'free@example.com', role: 'CREATOR' });
+      prisma.subscription.findFirst.mockResolvedValue({
+        plan: { code: 'FREE', features: { customThemes: false } },
+      });
+
+      await expect(
+        service.upsertCustomTheme(mockProfile.id, mockProfile.userId, {
+          bgType: 'SOLID',
+          bgValue: '#09090b',
+          proWidgets: {
+            ...DEFAULT_PRO_WIDGETS_CONFIG,
+            audio: {
+              enabled: true,
+              title: 'Focus Tape',
+              artist: null,
+              sourceUrl: 'https://cdn.example.com/focus.mp3',
+              coverUrl: null,
+            },
+          },
+          btnStyle: 'FILLED',
+          btnColor: '#18181b',
+          btnTextColor: '#fafafa',
+          fontFamily: 'Geist',
+          textColor: '#fafafa',
+          btnRadius: 12,
+        }),
+      ).rejects.toThrow(ForbiddenException);
+
+      // Creator Pro plan allowed to persist and clear with Prisma.DbNull
+      prisma.subscription.findFirst.mockResolvedValue({
+        plan: { code: 'PRO', features: { customThemes: true } },
+      });
+      prisma.customTheme.upsert.mockImplementation(
+        ({ create }: { create: Record<string, unknown> }) => Promise.resolve(create),
+      );
+
+      const saved = await service.upsertCustomTheme(mockProfile.id, mockProfile.userId, {
+        bgType: 'SOLID',
+        bgValue: '#09090b',
+        proWidgets: {
+          ...DEFAULT_PRO_WIDGETS_CONFIG,
+          contactCta: {
+            enabled: true,
+            preset: 'whatsapp',
+            headline: 'Chat with me',
+            sublabel: 'Fast response',
+            buttonLabel: 'Open WhatsApp',
+            href: 'https://wa.me/15551234567',
+            placement: 'floating',
+            pulseGlow: true,
+          },
+        },
+        btnStyle: 'FILLED',
+        btnColor: '#18181b',
+        btnTextColor: '#fafafa',
+        fontFamily: 'Geist',
+        textColor: '#fafafa',
+        btnRadius: 12,
+      });
+      expect((saved.proWidgets as { contactCta?: { enabled?: boolean } })?.contactCta?.enabled).toBe(
+        true,
+      );
+
+      const cleared = await service.upsertCustomTheme(mockProfile.id, mockProfile.userId, {
+        bgType: 'SOLID',
+        bgValue: '#09090b',
+        proWidgets: null,
+        btnStyle: 'FILLED',
+        btnColor: '#18181b',
+        btnTextColor: '#fafafa',
+        fontFamily: 'Geist',
+        textColor: '#fafafa',
+        btnRadius: 12,
+      });
+      expect(cleared.proWidgets).toBe(Prisma.DbNull);
     });
   });
 });

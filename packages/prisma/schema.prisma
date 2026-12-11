@@ -212,6 +212,7 @@ model CustomTheme {
   stickyMobileBar     Boolean @default(false) @map("sticky_mobile_bar")
   layoutMode          String  @default("CLASSIC") @map("layout_mode") @db.VarChar(20)
   enablePublicFilters Boolean @default(false) @map("enable_public_filters")
+  proWidgets     Json?    @map("pro_widgets")
   btnStyle       BtnStyle @default(FILLED) @map("btn_style")
   btnColor       String   @map("btn_color")
   btnTextColor   String   @map("btn_text_color")

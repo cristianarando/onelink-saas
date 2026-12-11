@@ -49,6 +49,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
       'ALTER TABLE "links" ADD COLUMN IF NOT EXISTS "health_checked_at" TIMESTAMP(3)',
       'ALTER TABLE "custom_themes" ADD COLUMN IF NOT EXISTS "layout_mode" VARCHAR(20) DEFAULT \'CLASSIC\'',
       'ALTER TABLE "custom_themes" ADD COLUMN IF NOT EXISTS "enable_public_filters" BOOLEAN DEFAULT false',
+      'ALTER TABLE "custom_themes" ADD COLUMN IF NOT EXISTS "pro_widgets" JSONB',
       'ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "is_banned" BOOLEAN DEFAULT false',
       'ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "ban_reason" TEXT',
       'ALTER TABLE "profiles" ADD COLUMN IF NOT EXISTS "search_indexing" BOOLEAN DEFAULT true',

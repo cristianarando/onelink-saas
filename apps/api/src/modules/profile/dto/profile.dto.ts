@@ -36,6 +36,7 @@ import type {
   HeroStyle,
   ParticleEffect,
   ProfileLayoutMode,
+  ProWidgetsConfig,
   SocialChipsStyle,
   TitleEffect,
 } from '@repo/shared';
@@ -91,6 +92,9 @@ export class UpdateCustomThemeDto {
 
   @ApiPropertyOptional({ example: false, default: false })
   enablePublicFilters?: boolean;
+
+  @ApiPropertyOptional({ nullable: true })
+  proWidgets?: ProWidgetsConfig | null;
 
   @ApiProperty({ enum: BtnStyle, default: BtnStyle.FILLED })
   btnStyle!: BtnStyle;

@@ -18,8 +18,13 @@ import {
   ReorderSocialItemDto,
   ImportProfileSnapshotDto,
 } from './dto/profile.dto';
-import { RESERVED_USERNAMES, isValidWebUrl, CANONICAL_THEME_PRESETS } from '@repo/shared';
-import { LinkType, SecurityFlagStatus } from '@repo/prisma';
+import {
+  RESERVED_USERNAMES,
+  isValidWebUrl,
+  CANONICAL_THEME_PRESETS,
+  hasActiveProWidgets,
+} from '@repo/shared';
+import { LinkType, Prisma, SecurityFlagStatus } from '@repo/prisma';
 
 @Injectable()
 export class ProfileService {
@@ -105,6 +110,7 @@ export class ProfileService {
             thumbnailUrl: true,
             badge: true,
             isFeatured: true,
+            clickCount: true,
             category: true,
             tags: true,
             colSpan: true,
@@ -157,13 +163,69 @@ export class ProfileService {
       Boolean((activeSub?.plan?.features as any)?.removeBranding);
 
     // Redact URLs and protected HUB payloads of password-protected links
+    const totalClicks = profile.links.reduce(
+      (acc, link) =>
+        acc + Number((link as { clickCount?: bigint | number }).clickCount ?? 0),
+      0,
+    );
+    const activeLinksCount = profile.links.filter(
+      (link) => link.type !== LinkType.HEADER && link.type !== LinkType.DIVIDER,
+    ).length;
+    const hubCount = profile.links.filter(
+      (link) => link.type === LinkType.HUB,
+    ).length;
+
+    let dailySeries7d: number[] = [0, 0, 0, 0, 0, 0, 0];
+    try {
+      const prismaAny = this.prisma as unknown as {
+        clickEvent?: {
+          findMany?: (args: {
+            where: { profileId: string; clickedAt: { gte: Date } };
+            select: { clickedAt: true };
+            take: number;
+          }) => Promise<Array<{ clickedAt: Date }>>;
+        };
+      };
+      if (typeof prismaAny.clickEvent?.findMany === 'function') {
+        const now = new Date();
+        const startDay = new Date(
+          Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 6),
+        );
+        const dayIndex = new Map<string, number>();
+        for (let i = 0; i < 7; i++) {
+          const d = new Date(startDay.getTime() + i * 24 * 60 * 60 * 1000);
+          dayIndex.set(d.toISOString().slice(0, 10), i);
+        }
+        const events = await prismaAny.clickEvent.findMany({
+          where: { profileId: profile.id, clickedAt: { gte: startDay } },
+          select: { clickedAt: true },
+          take: 5000,
+        });
+        const buckets = [0, 0, 0, 0, 0, 0, 0];
+        for (const ev of events) {
+          const key = new Date(ev.clickedAt).toISOString().slice(0, 10);
+          const idx = dayIndex.get(key);
+          if (idx !== undefined) {
+            buckets[idx] += 1;
+          }
+        }
+        dailySeries7d = buckets;
+      }
+    } catch {
+      // Keep zero-filled fallback series if clickEvent telemetry is unavailable
+    }
+
     const sanitizedLinks = profile.links.map((link) => {
       const hasSmartRouting =
         !link.isPasswordProtected &&
         Array.isArray(link.routingRules) &&
         link.routingRules.length > 0;
       const safeHubConfig = link.isPasswordProtected ? null : link.hubConfig;
-      const { routingRules: _rules, ...rest } = link;
+      const {
+        routingRules: _rules,
+        clickCount: _clickCount,
+        ...rest
+      } = link as typeof link & { clickCount?: bigint | number };
       return {
         ...rest,
         url: link.isPasswordProtected ? null : link.url,
@@ -189,6 +251,12 @@ export class ProfileService {
       socialLinks: profile.socialLinks,
       removeBranding,
       planCode,
+      publicMetrics: {
+        totalClicks,
+        activeLinksCount,
+        hubCount,
+        dailySeries7d,
+      },
     };
 
     // 3. Cache in Redis (TTL: 3600 seconds)
@@ -592,7 +660,8 @@ export class ProfileService {
       Boolean(dto.scrollAutoActivate) ||
       Boolean(dto.stickyMobileBar) ||
       (Boolean(dto.layoutMode) && dto.layoutMode !== 'CLASSIC') ||
-      Boolean(dto.enablePublicFilters);
+      Boolean(dto.enablePublicFilters) ||
+      hasActiveProWidgets(dto.proWidgets);
     const isStandardPreset = Boolean(
       matchingPreset && !matchingPreset.isPro && !usesProAtmosphere,
     );
@@ -641,6 +710,9 @@ export class ProfileService {
       stickyMobileBar: Boolean(dto.stickyMobileBar),
       layoutMode: dto.layoutMode ?? 'CLASSIC',
       enablePublicFilters: Boolean(dto.enablePublicFilters),
+      proWidgets: dto.proWidgets
+        ? (dto.proWidgets as unknown as Prisma.InputJsonValue)
+        : Prisma.DbNull,
       btnStyle: dto.btnStyle,
       btnColor: dto.btnColor,
       btnTextColor: dto.btnTextColor,

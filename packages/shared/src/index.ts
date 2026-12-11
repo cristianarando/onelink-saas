@@ -181,6 +181,297 @@ export const HeroArtworkEnum = z.enum([
 ]);
 export type HeroArtworkId = z.infer<typeof HeroArtworkEnum>;
 
+// ============================================================================
+// Pro Widgets Suite Contracts (Audio, Metric Presence, Teasers, Contact CTA)
+// ============================================================================
+
+export const TeaserTintEnum = z.enum([
+  'accent',
+  'ember',
+  'crimson',
+  'cyan',
+  'emerald',
+  'neutral',
+]);
+export type TeaserTint = z.infer<typeof TeaserTintEnum>;
+
+export const ContactCtaPresetEnum = z.enum([
+  'whatsapp',
+  'calcom',
+  'calendly',
+  'telegram',
+  'email',
+  'custom',
+]);
+export type ContactCtaPreset = z.infer<typeof ContactCtaPresetEnum>;
+
+export const GITHUB_WIDGET_TARGET_REGEX =
+  /^[a-zA-Z0-9-]{1,39}(?:\/[a-zA-Z0-9._-]{1,100})?$/;
+
+function isSafeHttpUrlNoCreds(raw: string): boolean {
+  try {
+    const parsed = new URL(raw.trim());
+    return (
+      (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+      !parsed.username &&
+      !parsed.password
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function isSafeContactCtaHref(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return true;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'mailto:') {
+      return Boolean(parsed.pathname && parsed.pathname.includes('@'));
+    }
+    return (
+      (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+      !parsed.username &&
+      !parsed.password
+    );
+  } catch {
+    return false;
+  }
+}
+
+const emptyStrToNull = (val: unknown): unknown =>
+  typeof val === 'string' && val.trim() === '' ? null : val;
+
+const NullableSafeHttpUrlSchema = z.preprocess(
+  emptyStrToNull,
+  z
+    .string()
+    .trim()
+    .max(500)
+    .refine(isSafeHttpUrlNoCreds, 'Must be a credential-free http(s):// URL')
+    .nullable(),
+);
+
+const NullableSafeContactHrefSchema = z.preprocess(
+  emptyStrToNull,
+  z
+    .string()
+    .trim()
+    .max(500)
+    .refine(
+      isSafeContactCtaHref,
+      'Must be a valid http(s)://, mailto:, or relative /path URL',
+    )
+    .nullable(),
+);
+
+const NullableGitHubTargetSchema = z.preprocess(
+  emptyStrToNull,
+  z
+    .string()
+    .trim()
+    .max(140)
+    .refine(
+      (val) => GITHUB_WIDGET_TARGET_REGEX.test(val),
+      'Must be a GitHub username or owner/repo',
+    )
+    .nullable(),
+);
+
+export const ProWidgetsConfigSchema = z.object({
+  audio: z
+    .object({
+      enabled: z.boolean().default(false),
+      title: z.string().trim().max(80).default('Ambient Focus Mix'),
+      artist: z.preprocess(
+        emptyStrToNull,
+        z.string().trim().max(80).nullable().default(null),
+      ),
+      sourceUrl: NullableSafeHttpUrlSchema.default(null),
+      coverUrl: NullableSafeHttpUrlSchema.default(null),
+    })
+    .default({
+      enabled: false,
+      title: 'Ambient Focus Mix',
+      artist: null,
+      sourceUrl: null,
+      coverUrl: null,
+    }),
+  metricTile: z
+    .object({
+      enabled: z.boolean().default(false),
+      showLiveStats: z.boolean().default(true),
+      showPresence: z.boolean().default(true),
+      presenceText: z.preprocess(
+        emptyStrToNull,
+        z.string().trim().max(64).nullable().default(null),
+      ),
+      customLabel: z.preprocess(
+        emptyStrToNull,
+        z.string().trim().max(48).nullable().default(null),
+      ),
+      customValue: z.preprocess(
+        emptyStrToNull,
+        z.string().trim().max(32).nullable().default(null),
+      ),
+      customDelta: z.preprocess(
+        emptyStrToNull,
+        z.string().trim().max(32).nullable().default(null),
+      ),
+      githubTarget: NullableGitHubTargetSchema.default(null),
+    })
+    .default({
+      enabled: false,
+      showLiveStats: true,
+      showPresence: true,
+      presenceText: null,
+      customLabel: null,
+      customValue: null,
+      customDelta: null,
+      githubTarget: null,
+    }),
+  teaser: z
+    .object({
+      enabledEverywhere: z.boolean().default(false),
+      tint: TeaserTintEnum.default('accent'),
+    })
+    .default({
+      enabledEverywhere: false,
+      tint: 'accent',
+    }),
+  contactCta: z
+    .object({
+      enabled: z.boolean().default(false),
+      preset: ContactCtaPresetEnum.default('calcom'),
+      headline: z.string().trim().max(100).default('Book a 1:1 discovery call'),
+      sublabel: z.preprocess(
+        emptyStrToNull,
+        z.string().trim().max(140).nullable().default(null),
+      ),
+      buttonLabel: z.string().trim().max(40).default('Schedule Call'),
+      href: NullableSafeContactHrefSchema.default(null),
+      placement: z.enum(['inline', 'floating']).default('inline'),
+      pulseGlow: z.boolean().default(true),
+    })
+    .default({
+      enabled: false,
+      preset: 'calcom',
+      headline: 'Book a 1:1 discovery call',
+      sublabel: null,
+      buttonLabel: 'Schedule Call',
+      href: null,
+      placement: 'inline',
+      pulseGlow: true,
+    }),
+});
+
+export type ProWidgetsConfig = z.infer<typeof ProWidgetsConfigSchema>;
+
+export const DEFAULT_PRO_WIDGETS_CONFIG: ProWidgetsConfig =
+  ProWidgetsConfigSchema.parse({});
+
+export function sanitizeProWidgetsConfig(raw: unknown): ProWidgetsConfig {
+  if (raw == null) return DEFAULT_PRO_WIDGETS_CONFIG;
+  const parsed = ProWidgetsConfigSchema.safeParse(raw);
+  return parsed.success ? parsed.data : DEFAULT_PRO_WIDGETS_CONFIG;
+}
+
+export function hasActiveProWidgets(
+  raw: ProWidgetsConfig | null | undefined,
+): boolean {
+  if (!raw) return false;
+  return Boolean(
+    raw.audio?.enabled ||
+      raw.metricTile?.enabled ||
+      raw.teaser?.enabledEverywhere ||
+      (raw.teaser?.tint && raw.teaser.tint !== 'accent') ||
+      raw.contactCta?.enabled,
+  );
+}
+
+export type ParsedAudioWidgetSource =
+  | {
+      kind: 'spotify';
+      embedUrl: string;
+      originalUrl: string;
+      label: string;
+    }
+  | {
+      kind: 'soundcloud';
+      embedUrl: string;
+      originalUrl: string;
+      label: string;
+    }
+  | {
+      kind: 'direct-audio';
+      audioUrl: string;
+      format: string;
+    };
+
+const AUDIO_FILE_EXT_REGEX = /\.(mp3|ogg|wav|m4a|aac|flac|webm)(?:[?#].*)?$/i;
+
+export function parseAudioWidgetSource(
+  rawUrl?: string | null,
+): ParsedAudioWidgetSource | null {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed || !isSafeHttpUrlNoCreds(trimmed)) return null;
+
+  try {
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+
+    if (host === 'open.spotify.com') {
+      const match = parsed.pathname.match(
+        /^\/(?:intl-[a-z-]+\/)?(track|album|playlist|episode|show)\/([a-zA-Z0-9]+)/i,
+      );
+      if (match) {
+        const kind = match[1]!.toLowerCase();
+        const id = match[2]!;
+        return {
+          kind: 'spotify',
+          embedUrl: `https://open.spotify.com/embed/${kind}/${id}?utm_source=generator&theme=0`,
+          originalUrl: parsed.toString(),
+          label: `Spotify ${kind}`,
+        };
+      }
+      return null;
+    }
+
+    if (host === 'soundcloud.com' || host === 'm.soundcloud.com') {
+      const segments = parsed.pathname.split('/').filter(Boolean);
+      if (segments.length >= 1) {
+        return {
+          kind: 'soundcloud',
+          embedUrl: `https://w.soundcloud.com/player/?url=${encodeURIComponent(
+            parsed.toString(),
+          )}&color=%2310b981&auto_play=false&hide_related=true&show_comments=false&show_user=true&show_reposts=false&show_teaser=false`,
+          originalUrl: parsed.toString(),
+          label: 'SoundCloud',
+        };
+      }
+      return null;
+    }
+
+    const extMatch = parsed.pathname.match(AUDIO_FILE_EXT_REGEX);
+    return {
+      kind: 'direct-audio',
+      audioUrl: parsed.toString(),
+      format: extMatch ? extMatch[1]!.toUpperCase() : 'AUDIO',
+    };
+  } catch {
+    return null;
+  }
+}
+
+export interface PublicProfileMetrics {
+  totalClicks: number;
+  activeLinksCount: number;
+  hubCount: number;
+  dailySeries7d: number[];
+}
+
 export const UpdateCustomThemeSchema = z
   .object({
     bgType: BgTypeEnum.default('SOLID'),
@@ -204,6 +495,7 @@ export const UpdateCustomThemeSchema = z
     stickyMobileBar: z.boolean().default(false),
     layoutMode: ProfileLayoutModeEnum.default('CLASSIC'),
     enablePublicFilters: z.boolean().default(false),
+    proWidgets: ProWidgetsConfigSchema.nullable().optional(),
     btnStyle: BtnStyleEnum.default('FILLED'),
     btnColor: z.string().min(1, 'Button color is required'),
     btnTextColor: z.string().min(1, 'Button text color is required'),
