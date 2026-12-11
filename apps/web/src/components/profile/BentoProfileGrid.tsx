@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import { Search, X, Layers, ExternalLink, FolderKanban } from "lucide-react";
-import type { HubConfig } from "@repo/shared";
+import type { HubConfig, TeaserTint } from "@repo/shared";
 import { LinkPill } from "./LinkPill";
 
 export interface PublicProfileLinkItem {
@@ -42,6 +42,8 @@ export interface BentoProfileGridProps {
   bgValue: string;
   textColor: string;
   isPageLight: boolean;
+  teaserEnabledEverywhere?: boolean;
+  teaserTint?: TeaserTint;
 }
 
 export function BentoProfileGrid({
@@ -60,6 +62,8 @@ export function BentoProfileGrid({
   bgValue,
   textColor,
   isPageLight,
+  teaserEnabledEverywhere = false,
+  teaserTint = "accent",
 }: BentoProfileGridProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string>("ALL");
@@ -194,6 +198,8 @@ export function BentoProfileGrid({
           hasSmartRouting={link.hasSmartRouting}
           bentoCard={bentoCard && !isFullRow && link.type !== "DONATION" && link.type !== "NOTE"}
           compactList={isList}
+          teaserEnabledEverywhere={teaserEnabledEverywhere}
+          teaserTint={teaserTint}
           pageBgColor={bgValue}
           pageTextColor={textColor}
         />

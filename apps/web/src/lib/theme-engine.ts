@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { sanitizeProWidgetsConfig, type ProWidgetsConfig } from "@repo/shared";
 import {
   getContrastRatio,
   isLightColor,
@@ -31,6 +32,7 @@ export interface SurfaceThemeInput {
   stickyMobileBar?: boolean | null;
   layoutMode?: string | null;
   enablePublicFilters?: boolean | null;
+  proWidgets?: ProWidgetsConfig | null;
   btnStyle?: string | null;
   btnColor?: string | null;
   btnTextColor?: string | null;
@@ -56,6 +58,7 @@ export interface ResolvedSurfaceTheme {
   stickyMobileBar: boolean;
   layoutMode: string;
   enablePublicFilters: boolean;
+  proWidgets: ProWidgetsConfig;
   isImage: boolean;
   isGradient: boolean;
   isPageLight: boolean;
@@ -212,6 +215,7 @@ export function resolveSurfaceTheme(
     ? rawLayout
     : "CLASSIC";
   const enablePublicFilters = Boolean(theme?.enablePublicFilters);
+  const proWidgets = sanitizeProWidgetsConfig(theme?.proWidgets);
 
   const isEffectiveBtnLight =
     cardStyle === "MINIMAL" || cardStyle === "GLASS"
@@ -239,6 +243,7 @@ export function resolveSurfaceTheme(
     stickyMobileBar,
     layoutMode,
     enablePublicFilters,
+    proWidgets,
     isImage,
     isGradient,
     isPageLight,

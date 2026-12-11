@@ -37,6 +37,13 @@ import {
   resolveSurfaceTheme,
 } from "@/lib/theme-engine";
 import { QrCodeModal } from "./QrCodeModal";
+import type { ProWidgetsConfig, PublicProfileMetrics } from "@repo/shared";
+import { AudioWidget, willAudioWidgetRender } from "@/components/widgets/AudioWidget";
+import {
+  MetricPresenceTile,
+  willMetricTileRender,
+} from "@/components/widgets/MetricPresenceTile";
+import { ContactCtaCard } from "@/components/widgets/ContactCtaCard";
 
 export interface PhonePreviewTheme {
   bgType?: "SOLID" | "GRADIENT" | "IMAGE" | string;
@@ -56,6 +63,7 @@ export interface PhonePreviewTheme {
   stickyMobileBar?: boolean | null;
   layoutMode?: string | null;
   enablePublicFilters?: boolean | null;
+  proWidgets?: ProWidgetsConfig | null;
   btnStyle?: "FILLED" | "OUTLINE" | "SHADOW" | "ROUNDED" | "GLASS" | string;
   btnColor?: string;
   btnTextColor?: string;
@@ -157,6 +165,7 @@ export function PhonePreview({
     stickyMobileBar: theme?.stickyMobileBar,
     layoutMode: theme?.layoutMode,
     enablePublicFilters: theme?.enablePublicFilters,
+    proWidgets: theme?.proWidgets,
     btnStyle: theme?.btnStyle || "ROUNDED",
     btnColor: theme?.btnColor || "#18181b",
     btnTextColor: theme?.btnTextColor || "#fafafa",
@@ -182,6 +191,7 @@ export function PhonePreview({
     stickyMobileBar: theme?.stickyMobileBar,
     layoutMode: theme?.layoutMode,
     enablePublicFilters: theme?.enablePublicFilters,
+    proWidgets: theme?.proWidgets,
     btnStyle: theme?.btnStyle || "ROUNDED",
     btnColor: theme?.btnColor || "#18181b",
     btnTextColor: theme?.btnTextColor || "#fafafa",
@@ -212,6 +222,28 @@ export function PhonePreview({
     avatarUrl && avatarUrl.trim().length > 0
       ? avatarUrl.trim()
       : "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80";
+
+  const previewClicks = activeItems.reduce(
+    (sum, item) => sum + (Number(item.clicks) || 0),
+    0
+  );
+  const previewMetrics: PublicProfileMetrics = {
+    totalClicks: previewClicks,
+    activeLinksCount: activeItems.filter((item) => item.type !== "HEADER" && item.type !== "DIVIDER").length,
+    hubCount: activeItems.filter((item) => item.type === "HUB").length,
+    dailySeries7d:
+      previewClicks > 0
+        ? [
+            Math.max(1, Math.round(previewClicks * 0.1)),
+            Math.max(1, Math.round(previewClicks * 0.13)),
+            Math.max(1, Math.round(previewClicks * 0.11)),
+            Math.max(1, Math.round(previewClicks * 0.16)),
+            Math.max(1, Math.round(previewClicks * 0.14)),
+            Math.max(1, Math.round(previewClicks * 0.19)),
+            Math.max(1, Math.round(previewClicks * 0.17)),
+          ]
+        : [3, 6, 4, 8, 11, 9, 14],
+  };
 
   const renderBackdropLayers = () => {
     const hasParticles = surface.particleEffect !== "NONE";
@@ -451,24 +483,31 @@ export function PhonePreview({
 
           const previewCountdown = formatExpirationCountdown(item.expiresAt, now);
           const isHub = item.type === "HUB";
+          const isKinetic = surface.cardStyle === "KINETIC_SLASH";
 
-          if (surface.cardStyle === "KINETIC_SLASH") {
-            if (item.isPasswordProtected || item.isAgeRestricted) {
-              return (
-                <div key={item.id} className={wrapSpanClass}>
-                  <BlurredGatedTeaser
-                    title={item.title}
-                    thumbnailUrl={item.thumbnailUrl}
-                    isPasswordProtected={item.isPasswordProtected}
-                    isAgeRestricted={item.isAgeRestricted}
-                    accentColor={surface.accentColor}
-                    pageBgColor={surface.bgValue}
-                    isPageLight={isPageLight}
-                    onUnlockClick={() => {}}
-                  />
-                </div>
-              );
-            }
+          if (
+            (isKinetic || surface.proWidgets.teaser.enabledEverywhere) &&
+            (item.isPasswordProtected || item.isAgeRestricted)
+          ) {
+            return (
+              <div key={item.id} className={wrapSpanClass}>
+                <BlurredGatedTeaser
+                  title={item.title}
+                  thumbnailUrl={item.thumbnailUrl}
+                  isPasswordProtected={item.isPasswordProtected}
+                  isAgeRestricted={item.isAgeRestricted}
+                  accentColor={surface.accentColor}
+                  tint={surface.proWidgets.teaser.tint}
+                  kineticMode={isKinetic}
+                  pageBgColor={surface.bgValue}
+                  isPageLight={isPageLight}
+                  onUnlockClick={() => {}}
+                />
+              </div>
+            );
+          }
+
+          if (isKinetic) {
             return (
               <div key={item.id} className={wrapSpanClass}>
                 <KineticSlashCard
@@ -686,11 +725,58 @@ export function PhonePreview({
       </div>
     );
 
+    const showPreviewAudio = willAudioWidgetRender(surface.proWidgets.audio);
+    const showPreviewMetric = willMetricTileRender(
+      surface.proWidgets.metricTile,
+      previewMetrics
+    );
+    const showPreviewCta = surface.proWidgets.contactCta.enabled;
+
+    const previewWidgetsTop =
+      showPreviewAudio || showPreviewMetric ? (
+        <div className="space-y-2 mt-3 w-full">
+          {showPreviewAudio && (
+            <AudioWidget
+              compact
+              audio={surface.proWidgets.audio}
+              accentColor={surface.accentColor}
+              isPageLight={isPageLight}
+            />
+          )}
+          {showPreviewMetric && (
+            <MetricPresenceTile
+              compact
+              skipRemoteFetch
+              metricTile={surface.proWidgets.metricTile}
+              metrics={previewMetrics}
+              accentColor={surface.accentColor}
+              isPageLight={isPageLight}
+            />
+          )}
+        </div>
+      ) : null;
+
+    const previewWidgetsBottom = showPreviewCta ? (
+      <div className="w-full pb-4">
+        <ContactCtaCard
+          compact
+          previewMode
+          contactCta={surface.proWidgets.contactCta}
+          accentColor={surface.accentColor}
+          isPageLight={isPageLight}
+        />
+      </div>
+    ) : null;
+
     if (isDesktopBento) {
       return (
         <div className="grid grid-cols-12 gap-3.5 items-start mt-1">
           <div className="col-span-5">{heroBlock}</div>
-          <div className="col-span-7">{renderItemsCollection()}</div>
+          <div className="col-span-7 space-y-2.5">
+            {previewWidgetsTop}
+            {renderItemsCollection()}
+            {previewWidgetsBottom}
+          </div>
         </div>
       );
     }
@@ -716,7 +802,9 @@ export function PhonePreview({
           </div>
         )}
         {heroBlock}
+        {previewWidgetsTop}
         {renderItemsCollection()}
+        {previewWidgetsBottom}
       </>
     );
   };

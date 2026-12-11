@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { ShieldAlert, ChevronRight, Lock, Coffee, StickyNote, Copy, Check, Clock, Sparkles, Play, Layers, GitBranch } from "lucide-react";
-import type { HubConfig } from "@repo/shared";
+import type { HubConfig, TeaserTint } from "@repo/shared";
 import { BlurredGatedTeaser } from "@/components/fx/BlurredGatedTeaser";
 import { KineticSlashCard } from "@/components/fx/KineticSlashCard";
 import { ProtectedLinkModal } from "./ProtectedLinkModal";
@@ -47,6 +47,8 @@ interface LinkPillProps {
   hasSmartRouting?: boolean;
   bentoCard?: boolean;
   compactList?: boolean;
+  teaserEnabledEverywhere?: boolean;
+  teaserTint?: TeaserTint;
   pageBgColor?: string;
   pageTextColor?: string;
 }
@@ -81,6 +83,8 @@ export function LinkPill({
   hasSmartRouting = false,
   bentoCard = false,
   compactList = false,
+  teaserEnabledEverywhere = false,
+  teaserTint = "accent",
   pageBgColor,
   pageTextColor,
 }: LinkPillProps) {
@@ -674,13 +678,15 @@ export function LinkPill({
 
   return (
     <>
-      {isKineticMode && (isPasswordProtected || isAgeRestricted) ? (
+      {(isKineticMode || teaserEnabledEverywhere) && (isPasswordProtected || isAgeRestricted) ? (
         <BlurredGatedTeaser
           title={title}
           thumbnailUrl={thumbnailUrl}
           isPasswordProtected={isPasswordProtected}
           isAgeRestricted={isAgeRestricted}
           accentColor={surface.accentColor}
+          tint={teaserTint}
+          kineticMode={isKineticMode}
           pageBgColor={pageBgColor}
           isPageLight={isPageLight}
           onUnlockClick={triggerGatedFlow}

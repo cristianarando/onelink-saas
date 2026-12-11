@@ -7,7 +7,11 @@ import {
   BentoProfileGrid,
   type PublicProfileLinkItem,
 } from "@/components/profile/BentoProfileGrid";
-import type { HubConfig } from "@repo/shared";
+import type {
+  HubConfig,
+  ProWidgetsConfig,
+  PublicProfileMetrics,
+} from "@repo/shared";
 import { ShareButton } from "@/components/profile/ShareButton";
 import { ProfileHeaderActions } from "@/components/profile/ProfileHeaderActions";
 import { PageViewTracker } from "@/components/profile/PageViewTracker";
@@ -22,6 +26,10 @@ import { KineticHeroBanner } from "@/components/fx/KineticHeroBanner";
 import { KineticSocialChips } from "@/components/fx/KineticSocialChips";
 import { MobileStickyBar } from "@/components/fx/MobileStickyBar";
 import { TypewriterTitle } from "@/components/fx/TypewriterTitle";
+import {
+  ProWidgetsBottomDock,
+  ProWidgetsTopRow,
+} from "@/components/widgets/ProWidgetsDock";
 
 interface ProfileData {
   id: string;
@@ -64,6 +72,7 @@ interface ProfileData {
     stickyMobileBar?: boolean;
     layoutMode?: string;
     enablePublicFilters?: boolean;
+    proWidgets?: ProWidgetsConfig | null;
     btnStyle: "FILLED" | "OUTLINE" | "SHADOW" | "ROUNDED" | "GLASS";
     btnColor: string;
     btnTextColor: string;
@@ -99,6 +108,7 @@ interface ProfileData {
   }>;
   removeBranding?: boolean;
   planCode?: string;
+  publicMetrics?: PublicProfileMetrics | null;
 }
 
 const CRISTIAN_ARANDO_DEMO: ProfileData = {
@@ -395,6 +405,7 @@ async function ProfileContent({
     stickyMobileBar: profile.customTheme?.stickyMobileBar,
     layoutMode: profile.customTheme?.layoutMode,
     enablePublicFilters: profile.customTheme?.enablePublicFilters,
+    proWidgets: profile.customTheme?.proWidgets,
     textColor: activeTheme?.textColor,
     btnStyle: activeTheme?.btnStyle,
     btnColor: activeTheme?.btnColor,
@@ -645,6 +656,12 @@ async function ProfileContent({
 
         {/* Links Stack / Desktop Bento Grid / Public Filters */}
         <div className="w-full flex-1 min-w-0">
+          <ProWidgetsTopRow
+            proWidgets={surface.proWidgets}
+            metrics={profile.publicMetrics}
+            accentColor={surface.accentColor}
+            isPageLight={isPageLight}
+          />
           <BentoProfileGrid
             profileId={profile.id}
             username={cleanUsername}
@@ -660,6 +677,13 @@ async function ProfileContent({
             scrollAutoActivate={surface.scrollAutoActivate}
             bgValue={bgValue}
             textColor={textColor}
+            isPageLight={isPageLight}
+            teaserEnabledEverywhere={surface.proWidgets.teaser.enabledEverywhere}
+            teaserTint={surface.proWidgets.teaser.tint}
+          />
+          <ProWidgetsBottomDock
+            proWidgets={surface.proWidgets}
+            accentColor={surface.accentColor}
             isPageLight={isPageLight}
           />
         </div>

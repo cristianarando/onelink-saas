@@ -24,6 +24,7 @@ import {
   type ButtonSurfaceStyle,
 } from "@/components/studio/appearance/ButtonGeometrySelector";
 import { TypographySelector } from "@/components/studio/appearance/TypographySelector";
+import { ProWidgetsSection } from "@/components/studio/appearance/ProWidgetsSection";
 import { PhonePreview } from "@/components/studio/PhonePreview";
 import { StudioLinkItem } from "@/components/studio/LinkCard";
 import { HeroArtworkBanner } from "@/components/profile/HeroArtworkBanner";
@@ -31,12 +32,16 @@ import { HERO_ARTWORK_OPTIONS } from "@/lib/hero-artworks";
 import { getSubstrateBackgroundLayers, isLightColor } from "@/lib/theme-engine";
 import {
   CANONICAL_THEME_PRESETS,
+  DEFAULT_PRO_WIDGETS_CONFIG,
+  hasActiveProWidgets,
+  sanitizeProWidgetsConfig,
   type BgPattern,
   type CardSurfaceStyle,
   type HeroArtworkId,
   type HeroStyle,
   type ParticleEffect,
   type ProfileLayoutMode,
+  type ProWidgetsConfig,
   type SocialChipsStyle,
   type TitleEffect,
 } from "@repo/shared";
@@ -81,6 +86,7 @@ const SECTION_JUMPS = [
   { id: "section-atmosphere", label: "Atmosphere" },
   { id: "section-kinetic", label: "Kinetic FX" },
   { id: "section-layout", label: "Layout" },
+  { id: "section-widgets", label: "Widgets" },
   { id: "section-buttons", label: "Buttons" },
   { id: "section-typography", label: "Type" },
 ];
@@ -323,6 +329,9 @@ export default function StudioAppearancePage() {
   const [stickyMobileBar, setStickyMobileBar] = useState<boolean>(false);
   const [layoutMode, setLayoutMode] = useState<ProfileLayoutMode>("CLASSIC");
   const [enablePublicFilters, setEnablePublicFilters] = useState<boolean>(false);
+  const [proWidgets, setProWidgets] = useState<ProWidgetsConfig>(
+    DEFAULT_PRO_WIDGETS_CONFIG
+  );
   const [isProOrHigher, setIsProOrHigher] = useState<boolean>(false);
   const [btnRadius, setBtnRadius] = useState<number>(9999);
   const [btnStyle, setBtnStyle] = useState<ButtonSurfaceStyle>("FILLED");
@@ -554,6 +563,7 @@ export default function StudioAppearancePage() {
               ((activeThemeData.layoutMode as ProfileLayoutMode) || "CLASSIC")
             );
             setEnablePublicFilters(Boolean(activeThemeData.enablePublicFilters));
+            setProWidgets(sanitizeProWidgetsConfig(activeThemeData.proWidgets));
             setBtnRadius(typeof activeThemeData.btnRadius === "number" ? activeThemeData.btnRadius : 9999);
             setBtnStyle((activeThemeData.btnStyle || "FILLED") as ButtonSurfaceStyle);
             setBtnColor(activeThemeData.btnColor || "#18181b");
@@ -607,6 +617,7 @@ export default function StudioAppearancePage() {
             if (typeof p.stickyMobileBar === "boolean") setStickyMobileBar(p.stickyMobileBar);
             if (p.layoutMode) setLayoutMode(p.layoutMode);
             if (typeof p.enablePublicFilters === "boolean") setEnablePublicFilters(p.enablePublicFilters);
+            if (p.proWidgets) setProWidgets(sanitizeProWidgetsConfig(p.proWidgets));
             if (typeof p.btnRadius === "number") setBtnRadius(p.btnRadius);
             if (p.btnStyle) setBtnStyle(p.btnStyle);
             if (p.btnColor) setBtnColor(p.btnColor);
@@ -698,6 +709,7 @@ export default function StudioAppearancePage() {
             socialStyle: nextSocialStyle,
             scrollAutoActivate: nextScrollActivate,
             stickyMobileBar: nextStickyBar,
+            proWidgets,
             btnRadius: preset.btnRadius,
             btnStyle: preset.btnStyle,
             btnColor: preset.btnColor,
@@ -754,6 +766,7 @@ export default function StudioAppearancePage() {
       stickyMobileBar,
       layoutMode,
       enablePublicFilters,
+      proWidgets,
       btnRadius,
       btnStyle,
       btnColor,
@@ -821,6 +834,7 @@ export default function StudioAppearancePage() {
         stickyMobileBar,
         layoutMode,
         enablePublicFilters,
+        proWidgets: hasActiveProWidgets(proWidgets) ? proWidgets : null,
         btnStyle,
         btnColor,
         btnTextColor,
@@ -1960,6 +1974,14 @@ export default function StudioAppearancePage() {
           </button>
         </section>
 
+        {/* SECTION 2.6: PRO WIDGETS SUITE */}
+        <ProWidgetsSection
+          value={proWidgets}
+          isProOrHigher={isProOrHigher}
+          accentColor={accentColor}
+          onChange={setProWidgets}
+        />
+
         {/* SECTION 3: BUTTON GEOMETRY & STYLES */}
         <ButtonGeometrySelector
           btnRadius={btnRadius}
@@ -2022,6 +2044,7 @@ export default function StudioAppearancePage() {
           stickyMobileBar,
           layoutMode,
           enablePublicFilters,
+          proWidgets,
           btnRadius,
           btnStyle,
           btnColor,

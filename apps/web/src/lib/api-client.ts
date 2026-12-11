@@ -7,6 +7,8 @@ import type {
   HubConfig,
   ParticleEffect,
   ProfileLayoutMode,
+  ProWidgetsConfig,
+  PublicProfileMetrics,
   SmartRoutingRule,
   SocialChipsStyle,
   TitleEffect,
@@ -207,6 +209,7 @@ export interface ApiThemeData {
   stickyMobileBar?: boolean;
   layoutMode?: ProfileLayoutMode | string;
   enablePublicFilters?: boolean;
+  proWidgets?: ProWidgetsConfig | null;
   btnStyle: "FILLED" | "OUTLINE" | "SHADOW" | "ROUNDED" | "GLASS";
   btnColor: string;
   btnTextColor: string;
@@ -261,6 +264,7 @@ export interface ApiProfileResponse {
   customTheme?: ApiThemeData | null;
   links?: ApiLinkRecord[];
   socialLinks?: SocialLinkItem[];
+  publicMetrics?: PublicProfileMetrics | null;
 }
 
 /**
@@ -447,6 +451,7 @@ export async function apiSaveCustomTheme(
     stickyMobileBar?: boolean;
     layoutMode?: ProfileLayoutMode;
     enablePublicFilters?: boolean;
+    proWidgets?: ProWidgetsConfig | null;
     btnStyle: "FILLED" | "OUTLINE" | "SHADOW" | "ROUNDED" | "GLASS";
     btnColor: string;
     btnTextColor: string;
