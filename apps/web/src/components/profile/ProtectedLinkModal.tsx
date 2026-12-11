@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { Lock, Eye, EyeOff, Loader2, X, AlertCircle } from "lucide-react";
 import { apiUnlockLink } from "@/lib/api-client";
-import { suggestAccessibleTextColor } from "@/lib/theme-engine";
+import { getThemeAccentPillStyle, suggestAccessibleTextColor } from "@/lib/theme-engine";
 
 interface ProtectedLinkModalProps {
   isOpen: boolean;
@@ -32,6 +32,9 @@ export function ProtectedLinkModal({
   if (!isOpen) return null;
   const accent = accentColor?.trim() || "#a855f7";
   const accentText = suggestAccessibleTextColor(accent);
+  const modalPillStyle = kineticMode
+    ? getThemeAccentPillStyle(accent, false, "#fafafa")
+    : undefined;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -83,12 +86,22 @@ export function ProtectedLinkModal({
         </button>
 
         {/* Lock Icon */}
-        <div className="w-12 h-12 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 mb-4 mx-auto">
+        <div
+          style={modalPillStyle}
+          className={`w-12 h-12 rounded-xl border flex items-center justify-center mb-4 mx-auto ${
+            kineticMode ? "" : "bg-purple-500/10 border-purple-500/20 text-purple-400"
+          }`}
+        >
           <Lock className="w-6 h-6" />
         </div>
 
         <div className="text-center">
-          <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-purple-500/10 border border-purple-500/20 text-purple-400 text-[11px] font-semibold mb-2">
+          <div
+            style={modalPillStyle}
+            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[11px] font-semibold mb-2 ${
+              kineticMode ? "" : "bg-purple-500/10 border-purple-500/20 text-purple-400"
+            }`}
+          >
             Protected Content
           </div>
 
@@ -120,7 +133,9 @@ export function ProtectedLinkModal({
               } ${
                 error
                   ? "border-rose-500 focus:ring-rose-500/30"
-                  : "border-white/10 focus:border-purple-500 focus:ring-purple-500/20"
+                  : kineticMode
+                    ? "border-white/15 focus:border-white/50 focus:ring-white/20"
+                    : "border-white/10 focus:border-purple-500 focus:ring-purple-500/20"
               }`}
             />
             <button

@@ -2,7 +2,7 @@
 
 import React from "react";
 import { ShieldAlert, AlertTriangle, X } from "lucide-react";
-import { suggestAccessibleTextColor } from "@/lib/theme-engine";
+import { getThemeAccentPillStyle, suggestAccessibleTextColor } from "@/lib/theme-engine";
 
 interface AgeGateModalProps {
   isOpen: boolean;
@@ -24,6 +24,9 @@ export function AgeGateModal({
   if (!isOpen) return null;
   const accent = accentColor?.trim() || "#f43f5e";
   const accentText = suggestAccessibleTextColor(accent);
+  const modalPillStyle = kineticMode
+    ? getThemeAccentPillStyle(accent, false, "#fafafa")
+    : undefined;
 
   return (
     <div
@@ -48,12 +51,22 @@ export function AgeGateModal({
         </button>
 
         {/* Header Icon */}
-        <div className="w-12 h-12 rounded-xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-400 mb-4 mx-auto">
+        <div
+          style={modalPillStyle}
+          className={`w-12 h-12 rounded-xl border flex items-center justify-center mb-4 mx-auto ${
+            kineticMode ? "" : "bg-rose-500/10 border-rose-500/20 text-rose-400"
+          }`}
+        >
           <ShieldAlert className="w-6 h-6" />
         </div>
 
         <div className="text-center">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-500/10 border border-rose-500/20 text-rose-400 text-[11px] font-bold mb-2">
+          <div
+            style={modalPillStyle}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-bold mb-2 ${
+              kineticMode ? "" : "bg-rose-500/10 border-rose-500/20 text-rose-400"
+            }`}
+          >
             <AlertTriangle className="w-3 h-3" />
             Age Restriction (18+)
           </div>

@@ -13,6 +13,9 @@ import { renderLinkIcon } from "@/components/studio/IconHelper";
 import { getApiBaseUrl } from "@/lib/api-config";
 import {
   getSurfaceButtonStyle,
+  getThemeAccentPillStyle,
+  getThemeSpotlightShadow,
+  hexToRgba,
   isLightColor,
   resolveSurfaceTheme,
 } from "@/lib/theme-engine";
@@ -147,6 +150,16 @@ export function LinkPill({
   });
   const isPageLight = surface.isPageLight;
   const isEffectiveBtnLight = buttonSurface.isEffectiveBtnLight;
+  const themePillStyle = getThemeAccentPillStyle(
+    surface.accentColor,
+    isEffectiveBtnLight,
+    buttonSurface.effectiveTextColor
+  );
+  const pagePillStyle = getThemeAccentPillStyle(
+    surface.accentColor,
+    isPageLight,
+    isPageLight ? "#09090b" : "#fafafa"
+  );
 
   // 1. Divider type
   if (type === "DIVIDER") {
@@ -281,13 +294,21 @@ export function LinkPill({
                 setShowPasswordModal(true);
               }
             }}
-            style={buttonSurface.style}
-            className={`group relative flex items-center justify-between w-full min-h-14 px-4 py-3 text-left tactile-press shadow-md shadow-black/20 hover:opacity-95 transition-all duration-150 cursor-pointer ${
-              isFeatured ? "ring-2 ring-amber-400/80 shadow-[0_0_24px_rgba(251,191,36,0.22)]" : ""
-            }`}
+            style={{
+              ...buttonSurface.style,
+              ...(isFeatured
+                ? { boxShadow: getThemeSpotlightShadow(surface.accentColor) }
+                : {}),
+            }}
+            className={`group relative flex items-center justify-between w-full ${
+              compactList ? "min-h-12 px-3.5 py-2" : "min-h-14 px-4 py-3"
+            } text-left tactile-press shadow-md shadow-black/20 hover:opacity-95 scroll-mt-16 focus-visible:outline-2 focus-visible:outline-offset-2 transition-all duration-150 cursor-pointer`}
           >
             <div className="flex items-center gap-3 min-w-0 pr-2">
-              <div className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center shrink-0">
+              <div
+                style={themePillStyle}
+                className="w-8 h-8 rounded-full border flex items-center justify-center shrink-0"
+              >
                 {isPasswordProtected ? (
                   <Lock className="w-4 h-4" />
                 ) : (
@@ -307,22 +328,16 @@ export function LinkPill({
             <div className="flex items-center gap-2 shrink-0">
               {badge && (
                 <span
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider shrink-0 ${
-                    isEffectiveBtnLight
-                      ? "bg-black/10 border border-black/15 text-zinc-950"
-                      : "bg-white/15 border border-white/20 text-white"
-                  }`}
+                  style={themePillStyle}
+                  className="px-2 py-0.5 rounded-full border text-[10px] font-mono font-bold uppercase tracking-wider shrink-0"
                 >
                   {badge}
                 </span>
               )}
               {isPasswordProtected && (
                 <span
-                  className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium ${
-                    isEffectiveBtnLight
-                      ? "bg-purple-100 border border-purple-300 text-purple-900"
-                      : "bg-purple-500/20 text-purple-300"
-                  }`}
+                  style={themePillStyle}
+                  className="flex items-center gap-1 px-1.5 py-0.5 rounded border text-[11px] font-medium"
                   title="Protected with PIN"
                 >
                   <Lock className="w-3 h-3" />
@@ -331,11 +346,8 @@ export function LinkPill({
               )}
               {isAgeRestricted && (
                 <span
-                  className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-bold ${
-                    isEffectiveBtnLight
-                      ? "bg-rose-100 border border-rose-300 text-rose-800"
-                      : "bg-rose-500/20 text-rose-300"
-                  }`}
+                  style={themePillStyle}
+                  className="flex items-center gap-1 px-1.5 py-0.5 rounded border text-[11px] font-bold"
                   title="18+ Content"
                 >
                   <ShieldAlert className="w-3 h-3" />
@@ -343,11 +355,8 @@ export function LinkPill({
                 </span>
               )}
               <span
-                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
-                  isEffectiveBtnLight
-                    ? "bg-zinc-900 text-white"
-                    : "bg-white/15 text-white border border-white/20"
-                }`}
+                style={themePillStyle}
+                className="px-2.5 py-1 rounded-full border text-[11px] font-semibold"
               >
                 Unlock Media
               </span>
@@ -367,6 +376,9 @@ export function LinkPill({
             btnColor={btnColor}
             btnTextColor={buttonSurface.effectiveTextColor}
             btnRadius={btnRadius}
+            accentColor={surface.accentColor}
+            cardStyle={surface.cardStyle}
+            compact={compactList}
             onInteract={sendClickTelemetry}
           />
         )}
@@ -398,68 +410,65 @@ export function LinkPill({
           target={isPasswordProtected ? undefined : "_blank"}
           rel="noopener noreferrer"
           onClick={handleLinkClick}
-          className={`group relative flex items-center justify-between w-full min-h-14 px-4 py-3 rounded-2xl text-left transition-all duration-150 tactile-press shadow-md ${
-            isPageLight
-              ? "bg-amber-500/10 border-2 border-amber-500/30 hover:border-amber-500 shadow-amber-900/5"
-              : "bg-linear-to-r from-amber-500/20 via-amber-600/15 to-amber-500/20 border border-amber-400/50 hover:border-amber-300 shadow-lg shadow-amber-950/20"
-          }`}
+          style={{
+            ...buttonSurface.style,
+            borderColor:
+              hexToRgba(surface.accentColor, 0.36) ||
+              buttonSurface.style.borderColor,
+            ...(isFeatured
+              ? { boxShadow: getThemeSpotlightShadow(surface.accentColor) }
+              : {}),
+          }}
+          className={`group relative flex items-center justify-between w-full ${
+            compactList ? "min-h-12 px-3.5 py-2" : "min-h-14 px-4 py-3"
+          } text-left transition-all duration-150 tactile-press shadow-md hover:opacity-95 scroll-mt-16 focus-visible:outline-2 focus-visible:outline-offset-2`}
         >
           <div className="flex items-center gap-3 min-w-0 pr-2">
             <div
-              className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
-                isPageLight
-                  ? "bg-amber-500/20 text-amber-900 border border-amber-500/40"
-                  : "bg-amber-500/30 text-amber-300 border border-amber-400/40"
-              }`}
+              style={themePillStyle}
+              className="w-8 h-8 rounded-full border flex items-center justify-center shrink-0"
             >
               <Coffee className="w-4 h-4" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <span
-                  className="text-sm md:text-base font-bold truncate"
-                  style={{ color: isPageLight ? "#78350f" : "#ffffff" }}
+                  className="text-sm md:text-base font-semibold truncate"
+                  style={{ color: buttonSurface.effectiveTextColor }}
                 >
                   {title}
                 </span>
                 <span
-                  className={`text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${
-                    isPageLight
-                      ? "bg-amber-500/25 text-amber-950 border border-amber-600/30"
-                      : "bg-amber-400/20 text-amber-300 border border-amber-400/30"
-                  }`}
+                  style={themePillStyle}
+                  className="text-[10px] font-mono font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border"
                 >
                   Tip
                 </span>
               </div>
-              <p
-                className="text-[11px] truncate font-medium"
-                style={{ color: isPageLight ? "#92400e" : "#fde68a" }}
-              >
-                Support creator directly (0% platform fee)
-              </p>
+              {!compactList && (
+                <p
+                  className="text-[11px] truncate opacity-75"
+                  style={{ color: buttonSurface.effectiveTextColor }}
+                >
+                  Support creator directly (0% platform fee)
+                </p>
+              )}
             </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
             {badge && (
               <span
-                className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider shrink-0 ${
-                  isPageLight
-                    ? "bg-amber-500/15 border border-amber-600/30 text-amber-950"
-                    : "bg-amber-400/15 border border-amber-400/30 text-amber-200"
-                }`}
+                style={themePillStyle}
+                className="px-2 py-0.5 rounded-full border text-[10px] font-mono font-bold uppercase tracking-wider shrink-0"
               >
                 {badge}
               </span>
             )}
             {isPasswordProtected && (
               <span
-                className={`p-1 rounded-full ${
-                  isPageLight
-                    ? "bg-purple-100 text-purple-900 border border-purple-300"
-                    : "bg-purple-500/20 text-purple-300"
-                }`}
+                style={themePillStyle}
+                className="p-1 rounded-full border"
                 title="PIN Required"
               >
                 <Lock className="w-3.5 h-3.5" />
@@ -467,24 +476,18 @@ export function LinkPill({
             )}
             {isAgeRestricted && (
               <span
-                className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                  isPageLight
-                    ? "bg-rose-100 text-rose-800 border border-rose-300"
-                    : "bg-rose-500/20 text-rose-300"
-                }`}
+                style={themePillStyle}
+                className="px-1.5 py-0.5 rounded border text-[10px] font-bold"
                 title="18+ Only"
               >
                 18+
               </span>
             )}
             <span
-              className={`px-2.5 py-1 rounded-full text-xs font-bold transition-all shadow-xs ${
-                isPageLight
-                  ? "bg-amber-500 hover:bg-amber-600 text-zinc-950"
-                  : "bg-amber-400 hover:bg-amber-300 text-black"
-              }`}
+              style={themePillStyle}
+              className="px-2.5 py-1 rounded-full border text-xs font-semibold transition-all"
             >
-              Tip ☕
+              Tip
             </span>
           </div>
         </a>
@@ -519,47 +522,50 @@ export function LinkPill({
             sendClickTelemetry();
             setShowNoteModal(true);
           }}
-          className={`group relative flex items-center justify-between w-full min-h-14 px-4 py-3 rounded-2xl text-left transition-all duration-150 tactile-press shadow-md cursor-pointer ${
-            isPageLight
-              ? "bg-amber-500/10 border-2 border-amber-500/30 hover:border-amber-500 shadow-amber-900/5"
-              : "bg-amber-500/15 border border-amber-400/40 hover:border-amber-300 shadow-amber-950/20"
-          }`}
+          style={{
+            ...buttonSurface.style,
+            borderColor:
+              hexToRgba(surface.accentColor, 0.32) ||
+              buttonSurface.style.borderColor,
+            ...(isFeatured
+              ? { boxShadow: getThemeSpotlightShadow(surface.accentColor) }
+              : {}),
+          }}
+          className={`group relative flex items-center justify-between w-full ${
+            compactList ? "min-h-12 px-3.5 py-2" : "min-h-14 px-4 py-3"
+          } text-left transition-all duration-150 tactile-press shadow-md hover:opacity-95 scroll-mt-16 focus-visible:outline-2 focus-visible:outline-offset-2 cursor-pointer`}
         >
           <div className="flex items-center gap-3 min-w-0 pr-2">
             <div
-              className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
-                isPageLight
-                  ? "bg-amber-500/20 text-amber-900 border border-amber-500/40"
-                  : "bg-amber-500/30 text-amber-300 border border-amber-400/40"
-              }`}
+              style={themePillStyle}
+              className="w-8 h-8 rounded-full border flex items-center justify-center shrink-0"
             >
               <StickyNote className="w-4 h-4" />
             </div>
             <div className="min-w-0">
               <span
-                className="text-sm md:text-base font-bold truncate block"
-                style={{ color: isPageLight ? "#78350f" : "#ffffff" }}
+                className="text-sm md:text-base font-semibold truncate block"
+                style={{ color: buttonSurface.effectiveTextColor }}
               >
                 {title}
               </span>
-              <p
-                className="text-[11px] truncate font-medium"
-                style={{ color: isPageLight ? "#92400e" : "#fde68a" }}
-              >
-                Tap to read creator note
-              </p>
+              {!compactList && (
+                <p
+                  className="text-[11px] truncate opacity-75"
+                  style={{ color: buttonSurface.effectiveTextColor }}
+                >
+                  Tap to read creator note
+                </p>
+              )}
             </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
             <span
-              className={`px-2.5 py-1 rounded-full text-xs font-bold transition-all shadow-xs ${
-                isPageLight
-                  ? "bg-amber-200 border border-amber-400 text-amber-950"
-                  : "bg-amber-400/25 border border-amber-400/50 text-amber-200"
-              }`}
+              style={themePillStyle}
+              className="px-2.5 py-0.5 rounded-full border text-[10px] font-mono font-bold uppercase tracking-wider transition-all"
             >
-              📝 Note
+              Note
             </span>
           </div>
         </button>
@@ -569,7 +575,10 @@ export function LinkPill({
             <div className="w-full max-w-sm bg-zinc-900 border border-white/10 rounded-2xl p-5 sm:p-6 text-white shadow-2xl space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-white/10">
                 <div className="flex items-center space-x-2.5">
-                  <div className="w-8 h-8 rounded-full bg-amber-500/20 text-amber-300 flex items-center justify-center">
+                  <div
+                    style={pagePillStyle}
+                    className="w-8 h-8 rounded-full border flex items-center justify-center"
+                  >
                     <StickyNote className="w-4 h-4" />
                   </div>
                   <div>
@@ -705,6 +714,7 @@ export function LinkPill({
           textColor={buttonSurface.effectiveTextColor}
           isEffectiveBtnLight={isEffectiveBtnLight}
           cardIndex={cardIndex}
+          compact={compactList}
           scrollAutoActivate={scrollAutoActivate}
           targetBlank={!openSameTab}
           actionLabel={isHub ? "Explore Hub" : "Open"}
@@ -716,10 +726,13 @@ export function LinkPill({
           target={openSameTab ? undefined : "_blank"}
           rel={openSameTab ? undefined : "noopener noreferrer"}
           onClick={handleLinkClick}
-          style={buttonSurface.style}
-          className={`group relative flex flex-col justify-between w-full h-full min-h-36 p-4 tactile-press shadow-md shadow-black/20 hover:opacity-95 transition-all duration-150 overflow-hidden ${
-            isFeatured ? "ring-2 ring-amber-400/80 shadow-[0_0_24px_rgba(251,191,36,0.22)]" : ""
-          }`}
+          style={{
+            ...buttonSurface.style,
+            ...(isFeatured
+              ? { boxShadow: getThemeSpotlightShadow(surface.accentColor) }
+              : {}),
+          }}
+          className="group relative flex flex-col justify-between w-full h-full min-h-36 p-4 tactile-press shadow-md shadow-black/20 hover:opacity-95 scroll-mt-16 focus-visible:outline-2 focus-visible:outline-offset-2 transition-all duration-150 overflow-hidden"
         >
           {isHub && hubCoverUrl && colSpan === 2 && (
             <div className="w-full h-24 rounded-xl overflow-hidden mb-3 border border-white/10 bg-black/20 shrink-0">
@@ -775,11 +788,8 @@ export function LinkPill({
           <div className="flex items-center flex-wrap gap-1.5 mt-3 pt-2 border-t border-white/10">
             {isHub && (
               <span
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider ${
-                  isEffectiveBtnLight
-                    ? "bg-emerald-600/15 border border-emerald-600/30 text-emerald-900"
-                    : "bg-emerald-400/15 border border-emerald-400/30 text-emerald-300"
-                }`}
+                style={themePillStyle}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-mono font-bold uppercase tracking-wider"
               >
                 <Layers className="w-2.5 h-2.5" />
                 <span>HUB{hubSubLinksCount > 0 ? ` · ${hubSubLinksCount}` : ""}</span>
@@ -787,11 +797,8 @@ export function LinkPill({
             )}
             {hasSmartRouting && (
               <span
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold ${
-                  isEffectiveBtnLight
-                    ? "bg-sky-600/15 border border-sky-600/30 text-sky-900"
-                    : "bg-sky-400/15 border border-sky-400/30 text-sky-200"
-                }`}
+                style={themePillStyle}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-mono font-semibold"
               >
                 <GitBranch className="w-2.5 h-2.5" />
                 <span>Smart</span>
@@ -799,11 +806,8 @@ export function LinkPill({
             )}
             {isFeatured && (
               <span
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider ${
-                  isEffectiveBtnLight
-                    ? "bg-amber-500/20 border border-amber-600/30 text-amber-950"
-                    : "bg-amber-400/20 border border-amber-400/40 text-amber-300"
-                }`}
+                style={themePillStyle}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-mono font-bold uppercase tracking-wider"
               >
                 <Sparkles className="w-2.5 h-2.5" />
                 <span>Spotlight</span>
@@ -811,11 +815,8 @@ export function LinkPill({
             )}
             {countdownLabel && (
               <span
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold ${
-                  isEffectiveBtnLight
-                    ? "bg-blue-500/15 border border-blue-500/30 text-blue-950"
-                    : "bg-blue-500/20 border border-blue-400/30 text-blue-200"
-                }`}
+                style={themePillStyle}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-mono font-semibold"
               >
                 <Clock className="w-2.5 h-2.5" />
                 <span>{countdownLabel}</span>
@@ -845,11 +846,8 @@ export function LinkPill({
               ))}
             {isPasswordProtected && (
               <span
-                className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium ${
-                  isEffectiveBtnLight
-                    ? "bg-purple-100 border border-purple-300 text-purple-900"
-                    : "bg-purple-500/20 text-purple-300"
-                }`}
+                style={themePillStyle}
+                className="flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-medium"
               >
                 <Lock className="w-2.5 h-2.5" />
                 <span>PIN</span>
@@ -857,11 +855,8 @@ export function LinkPill({
             )}
             {isAgeRestricted && (
               <span
-                className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                  isEffectiveBtnLight
-                    ? "bg-rose-100 border border-rose-300 text-rose-800"
-                    : "bg-rose-500/20 text-rose-300"
-                }`}
+                style={themePillStyle}
+                className="flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-bold"
               >
                 <ShieldAlert className="w-2.5 h-2.5" />
                 <span>18+</span>
@@ -875,12 +870,15 @@ export function LinkPill({
           target={openSameTab ? undefined : "_blank"}
           rel={openSameTab ? undefined : "noopener noreferrer"}
           onClick={handleLinkClick}
-          style={buttonSurface.style}
+          style={{
+            ...buttonSurface.style,
+            ...(isFeatured
+              ? { boxShadow: getThemeSpotlightShadow(surface.accentColor) }
+              : {}),
+          }}
           className={`group relative flex items-center justify-between w-full ${
-            compactList ? "min-h-11 px-3.5 py-2" : "min-h-14 px-4 py-3"
-          } tactile-press shadow-md shadow-black/20 hover:opacity-95 transition-all duration-150 ${
-            isFeatured ? "ring-2 ring-amber-400/80 shadow-[0_0_24px_rgba(251,191,36,0.22)]" : ""
-          }`}
+            compactList ? "min-h-12 px-3.5 py-2" : "min-h-14 px-4 py-3"
+          } tactile-press shadow-md shadow-black/20 hover:opacity-95 scroll-mt-16 focus-visible:outline-2 focus-visible:outline-offset-2 transition-all duration-150`}
         >
         <div className="flex items-center gap-3 min-w-0 pr-2">
           {hubCoverUrl ? (
@@ -904,7 +902,7 @@ export function LinkPill({
             </div>
           )}
           <div className="min-w-0">
-            <span className={`${compactList ? "text-xs sm:text-sm" : "text-sm md:text-base"} font-medium truncate block`}>
+            <span className={`${compactList ? "text-xs sm:text-sm" : "text-sm md:text-base"} font-medium leading-snug line-clamp-2 block`}>
               {title}
             </span>
             {isHub && !compactList && hubConfig?.eyebrow && (
@@ -918,11 +916,8 @@ export function LinkPill({
         <div className="flex items-center gap-2 shrink-0">
           {isHub && (
             <span
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider shrink-0 ${
-                isEffectiveBtnLight
-                  ? "bg-emerald-600/15 border border-emerald-600/30 text-emerald-900"
-                  : "bg-emerald-400/15 border border-emerald-400/30 text-emerald-300"
-              }`}
+              style={themePillStyle}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-mono font-bold uppercase tracking-wider shrink-0"
             >
               <Layers className="w-2.5 h-2.5" />
               <span>HUB</span>
@@ -930,11 +925,8 @@ export function LinkPill({
           )}
           {hasSmartRouting && !compactList && (
             <span
-              className={`hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold shrink-0 ${
-                isEffectiveBtnLight
-                  ? "bg-sky-600/15 border border-sky-600/30 text-sky-900"
-                  : "bg-sky-400/15 border border-sky-400/30 text-sky-200"
-              }`}
+              style={themePillStyle}
+              className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-mono font-semibold shrink-0"
               title="Adaptive Smart Routing"
             >
               <GitBranch className="w-2.5 h-2.5" />
@@ -943,11 +935,8 @@ export function LinkPill({
           )}
           {isFeatured && (
             <span
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider shrink-0 ${
-                isEffectiveBtnLight
-                  ? "bg-amber-500/20 border border-amber-600/30 text-amber-950"
-                  : "bg-amber-400/20 border border-amber-400/40 text-amber-300"
-              }`}
+              style={themePillStyle}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-mono font-bold uppercase tracking-wider shrink-0"
             >
               <Sparkles className="w-2.5 h-2.5" />
               <span>Spotlight</span>
@@ -955,11 +944,8 @@ export function LinkPill({
           )}
           {countdownLabel && (
             <span
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold shrink-0 ${
-                isEffectiveBtnLight
-                  ? "bg-blue-500/15 border border-blue-500/30 text-blue-950"
-                  : "bg-blue-500/20 border border-blue-400/30 text-blue-200"
-              }`}
+              style={themePillStyle}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-mono font-semibold shrink-0"
               title="Time remaining before link expires"
             >
               <Clock className="w-2.5 h-2.5" />
@@ -979,11 +965,8 @@ export function LinkPill({
           )}
           {isPasswordProtected && (
             <span
-              className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium ${
-                isEffectiveBtnLight
-                  ? "bg-purple-100 border border-purple-300 text-purple-900"
-                  : "bg-purple-500/20 text-purple-300"
-              }`}
+              style={themePillStyle}
+              className="flex items-center gap-1 px-1.5 py-0.5 rounded border text-[11px] font-medium"
               title="Protected with PIN"
             >
               <Lock className="w-3 h-3" />
@@ -993,11 +976,8 @@ export function LinkPill({
 
           {isAgeRestricted && (
             <span
-              className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-bold ${
-                isEffectiveBtnLight
-                  ? "bg-rose-100 border border-rose-300 text-rose-800"
-                  : "bg-rose-500/20 text-rose-300"
-              }`}
+              style={themePillStyle}
+              className="flex items-center gap-1 px-1.5 py-0.5 rounded border text-[11px] font-bold"
               title="18+ Content"
             >
               <ShieldAlert className="w-3 h-3" />

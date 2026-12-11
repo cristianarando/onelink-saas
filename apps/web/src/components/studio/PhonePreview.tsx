@@ -34,6 +34,9 @@ import { formatExpirationCountdown } from "@/lib/embed-parser";
 import {
   getSubstrateBackgroundLayers,
   getSurfaceButtonStyle,
+  getThemeAccentPillStyle,
+  getThemeSpotlightShadow,
+  hexToRgba,
   resolveSurfaceTheme,
 } from "@/lib/theme-engine";
 import { QrCodeModal } from "./QrCodeModal";
@@ -211,7 +214,8 @@ export function PhonePreview({
   });
   const screenBgStyle = bgLayers.containerStyle;
   const previewTextColor = surface.textColor;
-  const previewFont = surface.fontFamily;
+  const previewFont = surface.bodyFontFamily;
+  const previewHeadingFont = surface.headingFontFamily;
 
   const isPageLight = surface.isPageLight;
   const isEffectiveBtnLight = buttonSurface.isEffectiveBtnLight;
@@ -360,45 +364,48 @@ export function PhonePreview({
           }
 
           if (item.type === "DONATION") {
+            const donationPillStyle = getThemeAccentPillStyle(
+              surface.accentColor,
+              isPageLight,
+              isPageLight ? "#09090b" : "#fafafa"
+            );
             return (
               <a
                 key={item.id}
                 href={item.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className={`phone-item w-full flex items-center justify-between p-3 rounded-2xl text-left transition-all duration-150 group cursor-pointer shadow-md ${wrapSpanClass} ${
-                  isPageLight
-                    ? "bg-amber-500/10 border-2 border-amber-500/30 hover:border-amber-500 shadow-amber-900/5"
-                    : "bg-linear-to-r from-amber-500/20 via-amber-600/15 to-amber-500/20 border border-amber-400/50 hover:border-amber-300 shadow-md"
-                }`}
+                style={{
+                  ...buttonSurface.style,
+                  borderColor:
+                    hexToRgba(surface.accentColor, 0.35) ||
+                    buttonSurface.style.borderColor,
+                }}
+                className={`phone-item w-full flex items-center justify-between ${
+                  isCompactList ? "p-2.5" : "p-3"
+                } text-left transition-all duration-150 group cursor-pointer shadow-sm ${wrapSpanClass}`}
               >
                 <div className="flex items-center space-x-2.5 min-w-0 pr-2">
                   <div
-                    className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
-                      isPageLight
-                        ? "bg-amber-500/20 text-amber-900 border border-amber-500/40"
-                        : "bg-amber-500/30 text-amber-300 border border-amber-400/40"
-                    }`}
+                    style={donationPillStyle}
+                    className="w-7 h-7 rounded-full border flex items-center justify-center shrink-0"
                   >
                     <Coffee className="w-3.5 h-3.5" />
                   </div>
                   <div className="truncate">
                     <span
-                      className="text-xs truncate font-bold block"
-                      style={{ color: isPageLight ? "#78350f" : "#ffffff" }}
+                      className="text-xs truncate font-semibold block"
+                      style={{ color: buttonSurface.effectiveTextColor }}
                     >
                       {item.title}
                     </span>
                   </div>
                 </div>
                 <span
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 transition-all ${
-                    isPageLight
-                      ? "bg-amber-500 text-black shadow-xs"
-                      : "bg-amber-400 text-black shadow-xs"
-                  }`}
+                  style={donationPillStyle}
+                  className="px-2 py-0.5 rounded-full border text-[10px] font-mono font-bold uppercase tracking-wider shrink-0 transition-all"
                 >
-                  Tip ☕
+                  Tip
                 </span>
               </a>
             );
@@ -420,6 +427,9 @@ export function PhonePreview({
                   btnColor={surface.btnColor}
                   btnTextColor={buttonSurface.effectiveTextColor}
                   btnRadius={surface.btnRadius}
+                  accentColor={surface.accentColor}
+                  cardStyle={surface.cardStyle}
+                  compact={isCompactList}
                   compactPreview
                 />
               </div>
@@ -427,6 +437,11 @@ export function PhonePreview({
           }
 
           if (item.type === "NOTE") {
+            const notePillStyle = getThemeAccentPillStyle(
+              surface.accentColor,
+              isPageLight,
+              isPageLight ? "#09090b" : "#fafafa"
+            );
             return (
               <button
                 key={item.id}
@@ -437,45 +452,43 @@ export function PhonePreview({
                     content: item.content || (item.url && item.url !== "#" ? item.url : ""),
                   })
                 }
-                className={`phone-item w-full flex items-center justify-between p-3 rounded-2xl text-left transition-all duration-150 group cursor-pointer shadow-sm ${wrapSpanClass} ${
-                  isPageLight
-                    ? "bg-amber-500/10 border-2 border-amber-500/30 hover:border-amber-500 shadow-amber-900/5"
-                    : "bg-amber-500/15 border border-amber-400/40 hover:border-amber-300 shadow-sm"
-                }`}
+                style={{
+                  ...buttonSurface.style,
+                  borderColor:
+                    hexToRgba(surface.accentColor, 0.3) ||
+                    buttonSurface.style.borderColor,
+                }}
+                className={`phone-item w-full flex items-center justify-between ${
+                  isCompactList ? "p-2.5" : "p-3"
+                } text-left transition-all duration-150 group cursor-pointer shadow-sm ${wrapSpanClass}`}
               >
                 <div className="flex items-center space-x-2.5 min-w-0 pr-2">
                   <div
-                    className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
-                      isPageLight
-                        ? "bg-amber-500/20 text-amber-900 border border-amber-500/40"
-                        : "bg-amber-500/30 text-amber-300 border border-amber-400/40"
-                    }`}
+                    style={notePillStyle}
+                    className="w-7 h-7 rounded-full border flex items-center justify-center shrink-0"
                   >
                     <StickyNote className="w-3.5 h-3.5" />
                   </div>
                   <div className="truncate">
                     <span
-                      className="text-xs truncate font-bold block"
-                      style={{ color: isPageLight ? "#78350f" : "#ffffff" }}
+                      className="text-xs truncate font-semibold block"
+                      style={{ color: buttonSurface.effectiveTextColor }}
                     >
                       {item.title}
                     </span>
                     <span
-                      className="text-[10px] truncate block font-medium"
-                      style={{ color: isPageLight ? "#92400e" : "#fde68a" }}
+                      className="text-[10px] truncate block opacity-70"
+                      style={{ color: buttonSurface.effectiveTextColor }}
                     >
                       Tap to read creator note
                     </span>
                   </div>
                 </div>
                 <span
-                  className={`px-2 py-0.5 rounded-full text-[9px] font-bold shrink-0 transition-all ${
-                    isPageLight
-                      ? "bg-amber-200 border border-amber-400 text-amber-950 font-mono"
-                      : "bg-amber-400/25 border border-amber-400/50 text-amber-200 font-mono"
-                  }`}
+                  style={notePillStyle}
+                  className="px-2 py-0.5 rounded-full border text-[9px] font-mono font-bold uppercase tracking-wider shrink-0 transition-all"
                 >
-                  📝 Note
+                  Note
                 </span>
               </button>
             );
@@ -523,11 +536,18 @@ export function PhonePreview({
                   textColor={buttonSurface.effectiveTextColor}
                   isEffectiveBtnLight={isEffectiveBtnLight}
                   cardIndex={idx}
+                  compact={isCompactList}
                   scrollAutoActivate={surface.scrollAutoActivate}
                 />
               </div>
             );
           }
+
+          const previewPillStyle = getThemeAccentPillStyle(
+            surface.accentColor,
+            isEffectiveBtnLight,
+            buttonSurface.effectiveTextColor
+          );
 
           return (
             <a
@@ -535,12 +555,15 @@ export function PhonePreview({
               href={item.url || "#"}
               target="_blank"
               rel="noopener noreferrer"
-              style={buttonSurface.style}
+              style={{
+                ...buttonSurface.style,
+                ...(item.isFeatured
+                  ? { boxShadow: getThemeSpotlightShadow(surface.accentColor) }
+                  : {}),
+              }}
               className={`phone-item w-full flex ${
                 isDesktopBento ? "flex-col items-start justify-between min-h-20 gap-2 p-2.5" : isCompactList ? "items-center justify-between p-2" : "items-center justify-between p-3"
-              } text-left transition-all duration-150 group cursor-pointer shadow-sm ${wrapSpanClass} ${
-                item.isFeatured ? "ring-2 ring-amber-400/80 shadow-[0_0_18px_rgba(251,191,36,0.22)]" : ""
-              }`}
+              } text-left transition-all duration-150 group cursor-pointer shadow-sm ${wrapSpanClass}`}
             >
               <div
                 className="flex items-center space-x-2 min-w-0 pr-1"
@@ -548,7 +571,7 @@ export function PhonePreview({
               >
                 <div className="shrink-0">
                   {isHub ? (
-                    <Layers className="w-3.5 h-3.5 text-emerald-400" />
+                    <Layers className="w-3.5 h-3.5 opacity-85" />
                   ) : (
                     getLinkIcon(item.url, item.thumbnailUrl)
                   )}
@@ -562,22 +585,26 @@ export function PhonePreview({
               </div>
               <div className="flex items-center space-x-1 shrink-0">
                 {isHub && (
-                  <span className="px-1.5 py-0.5 rounded bg-emerald-400/20 border border-emerald-400/35 text-emerald-300 text-[8px] font-mono font-bold">
+                  <span
+                    style={previewPillStyle}
+                    className="px-1.5 py-0.5 rounded border text-[8px] font-mono font-bold"
+                  >
                     HUB
                   </span>
                 )}
                 {item.isFeatured && (
-                  <span className="p-0.5 rounded-full bg-amber-400/20 text-amber-300" title="Spotlight">
+                  <span
+                    style={previewPillStyle}
+                    className="p-0.5 rounded-full border"
+                    title="Spotlight"
+                  >
                     <Sparkles className="w-2.5 h-2.5" />
                   </span>
                 )}
                 {previewCountdown && (
                   <span
-                    className={`px-1.5 py-0.5 rounded-full text-[8px] font-mono font-semibold flex items-center gap-0.5 ${
-                      isEffectiveBtnLight
-                        ? "bg-blue-500/15 text-blue-950"
-                        : "bg-blue-500/20 text-blue-200"
-                    }`}
+                    style={previewPillStyle}
+                    className="px-1.5 py-0.5 rounded-full border text-[8px] font-mono font-semibold flex items-center gap-0.5"
                   >
                     <Clock className="w-2.5 h-2.5" />
                     <span>{previewCountdown}</span>
@@ -596,20 +623,16 @@ export function PhonePreview({
                 )}
                 {item.isPasswordProtected && (
                   <span
-                    className={`p-0.5 rounded flex items-center ${
-                      isEffectiveBtnLight ? "text-purple-900" : "text-purple-300"
-                    }`}
+                    style={previewPillStyle}
+                    className="px-1 py-0.5 rounded border flex items-center"
                   >
-                    <Lock className="w-3 h-3" />
+                    <Lock className="w-2.5 h-2.5" />
                   </span>
                 )}
                 {item.isAgeRestricted && (
                   <span
-                    className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
-                      isEffectiveBtnLight
-                        ? "bg-rose-100 border border-rose-300 text-rose-800"
-                        : "bg-rose-500/20 text-rose-300"
-                    }`}
+                    style={previewPillStyle}
+                    className="px-1.5 py-0.5 rounded border text-[9px] font-bold"
                   >
                     18+
                   </span>
@@ -646,7 +669,11 @@ export function PhonePreview({
             displayName={displayName}
             canvasColor={surface.bgValue}
             accentColor={surface.accentColor}
-            className="-mx-3.5 sm:-mx-5 -mt-2 mb-3 w-[calc(100%+1.75rem)] sm:w-[calc(100%+2.5rem)] rounded-t-xl"
+            className={`${
+              isDesktopBento
+                ? "-mx-3 -mt-3 w-[calc(100%+1.5rem)] rounded-t-xl"
+                : "-mx-3.5 sm:-mx-5 -mt-2 w-[calc(100%+1.75rem)] sm:w-[calc(100%+2.5rem)] rounded-t-xl"
+            } mb-0`}
           />
         )}
 
@@ -664,7 +691,13 @@ export function PhonePreview({
 
         {/* Avatar */}
         <div
-          className={`${isDesktopBento ? "w-14 h-14" : "w-20 h-20"} rounded-full p-0.5 ring-2 overflow-hidden shadow-md ${
+          className={`relative z-10 ${
+            surface.heroStyle === "FULL_BLEED" && surface.heroArtwork === "none"
+              ? isDesktopBento
+                ? "-mt-6 mb-1"
+                : "-mt-8 mb-1.5"
+              : ""
+          } ${isDesktopBento ? "w-14 h-14" : "w-20 h-20"} rounded-full p-0.5 ring-2 overflow-hidden shadow-md ${
             isPageLight ? "ring-black/15 bg-zinc-200" : "ring-white/30 bg-zinc-900"
           }`}
         >
@@ -677,21 +710,21 @@ export function PhonePreview({
         </div>
 
         {/* Name & Handle */}
-        <div className="flex items-center justify-center mt-2.5">
+        <div className="flex items-center justify-center mt-2">
           <TypewriterTitle
             text={displayName}
             effect={surface.titleEffect}
             accentColor={surface.accentColor}
             as="h2"
             className={`${isDesktopBento ? "text-sm" : "text-base"} font-semibold tracking-tight`}
-            style={{ color: previewTextColor }}
+            style={{ fontFamily: previewHeadingFont, color: previewTextColor }}
           />
         </div>
 
-        <p className="text-[11px] font-mono mt-0.5 opacity-60" style={{ color: previewTextColor }}>
+        <p className="text-[11px] font-mono mt-0.5 opacity-65" style={{ color: previewTextColor }}>
           @{username}
         </p>
-        <p className="text-[11px] max-w-65 mt-1.5 leading-relaxed opacity-75" style={{ color: previewTextColor }}>
+        <p className="text-[11px] max-w-65 mt-1.5 leading-relaxed opacity-85" style={{ color: previewTextColor }}>
           {bio}
         </p>
 
@@ -999,7 +1032,14 @@ export function PhonePreview({
           <div className="w-full max-w-sm bg-zinc-900 border border-white/10 rounded-2xl p-5 sm:p-6 text-white shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-white/10">
               <div className="flex items-center space-x-2">
-                <div className="w-7 h-7 rounded-full bg-amber-500/20 text-amber-300 flex items-center justify-center">
+                <div
+                  style={getThemeAccentPillStyle(
+                    surface.accentColor,
+                    false,
+                    "#fafafa"
+                  )}
+                  className="w-7 h-7 rounded-full border flex items-center justify-center"
+                >
                   <StickyNote className="w-4 h-4" />
                 </div>
                 <div>

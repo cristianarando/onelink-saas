@@ -3,7 +3,11 @@
 import React, { useState } from "react";
 import type { TeaserTint } from "@repo/shared";
 import { ArrowUpRight, Lock, ShieldAlert } from "lucide-react";
-import { hexToRgba, suggestAccessibleTextColor } from "@/lib/theme-engine";
+import {
+  getThemeAccentPillStyle,
+  hexToRgba,
+  suggestAccessibleTextColor,
+} from "@/lib/theme-engine";
 
 export interface BlurredGatedTeaserProps {
   title: string;
@@ -65,6 +69,12 @@ export function BlurredGatedTeaser({
     thumbnailUrl && !thumbnailUrl.startsWith("icon:") && !imgFailed
   );
 
+  const pillStyle = getThemeAccentPillStyle(
+    primaryHex,
+    isPageLight,
+    isPageLight ? "#09090b" : "#fafafa"
+  );
+
   const subtleBorder = isPageLight
     ? "1px solid rgba(15,23,42,0.16)"
     : "1px solid rgba(255,255,255,0.14)";
@@ -119,11 +129,8 @@ export function BlurredGatedTeaser({
           <div className="flex items-center gap-1.5 flex-wrap mb-1">
             {isPasswordProtected && (
               <span
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-sm border text-[10px] font-mono font-bold uppercase tracking-wider ${
-                  isPageLight
-                    ? "bg-purple-500/15 border-purple-500/35 text-purple-800"
-                    : "bg-purple-500/20 border-purple-400/35 text-purple-200"
-                }`}
+                style={pillStyle}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm border text-[10px] font-mono font-bold uppercase tracking-wider"
               >
                 <Lock className="w-2.5 h-2.5" />
                 PIN Vault
@@ -131,11 +138,8 @@ export function BlurredGatedTeaser({
             )}
             {isAgeRestricted && (
               <span
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-sm border text-[10px] font-mono font-bold uppercase tracking-wider ${
-                  isPageLight
-                    ? "bg-rose-500/15 border-rose-500/35 text-rose-800"
-                    : "bg-rose-500/20 border-rose-400/35 text-rose-200"
-                }`}
+                style={pillStyle}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm border text-[10px] font-mono font-bold uppercase tracking-wider"
               >
                 <ShieldAlert className="w-2.5 h-2.5" />
                 18+ Teaser
@@ -164,9 +168,10 @@ export function BlurredGatedTeaser({
           style={{
             backgroundColor: primaryHex,
             color: buttonTextColor,
+            outlineColor: primaryHex,
             transform: kineticMode ? "skewX(-6deg)" : undefined,
           }}
-          className={`shrink-0 inline-flex items-center gap-1 px-3 py-2 text-xs font-extrabold uppercase tracking-wider shadow-sm transition hover:brightness-110 cursor-pointer ${
+          className={`shrink-0 inline-flex items-center gap-1 px-3 py-2 text-xs font-extrabold uppercase tracking-wider shadow-sm transition hover:brightness-110 scroll-mt-16 focus-visible:outline-2 focus-visible:outline-offset-2 cursor-pointer ${
             kineticMode ? "rounded-sm" : "rounded-xl"
           }`}
         >
