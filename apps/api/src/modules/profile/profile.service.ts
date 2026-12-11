@@ -437,7 +437,14 @@ export class ProfileService {
       (Boolean(dto.cardStyle) && dto.cardStyle !== 'DEFAULT') ||
       (Boolean(dto.heroArtwork) && dto.heroArtwork !== 'none') ||
       (typeof dto.bgBlur === 'number' && dto.bgBlur > 0) ||
-      dto.bgType === 'IMAGE';
+      dto.bgType === 'IMAGE' ||
+      (Boolean(dto.particleEffect) && dto.particleEffect !== 'NONE') ||
+      (Boolean(dto.titleEffect) && dto.titleEffect !== 'STATIC') ||
+      (Boolean(dto.heroStyle) && dto.heroStyle !== 'COMPACT') ||
+      Boolean(dto.heroBannerUrl?.trim()) ||
+      (Boolean(dto.socialStyle) && dto.socialStyle !== 'DEFAULT') ||
+      Boolean(dto.scrollAutoActivate) ||
+      Boolean(dto.stickyMobileBar);
     const isStandardPreset = Boolean(
       matchingPreset && !matchingPreset.isPro && !usesProAtmosphere,
     );
@@ -477,6 +484,13 @@ export class ProfileService {
       cardStyle: dto.cardStyle ?? 'DEFAULT',
       heroArtwork: dto.heroArtwork ?? null,
       accentColor: dto.accentColor ?? null,
+      particleEffect: dto.particleEffect ?? 'NONE',
+      titleEffect: dto.titleEffect ?? 'STATIC',
+      heroStyle: dto.heroStyle ?? 'COMPACT',
+      heroBannerUrl: dto.heroBannerUrl?.trim() ? dto.heroBannerUrl.trim() : null,
+      socialStyle: dto.socialStyle ?? 'DEFAULT',
+      scrollAutoActivate: Boolean(dto.scrollAutoActivate),
+      stickyMobileBar: Boolean(dto.stickyMobileBar),
       btnStyle: dto.btnStyle,
       btnColor: dto.btnColor,
       btnTextColor: dto.btnTextColor,

@@ -29,7 +29,15 @@ export class UpdateProfileDto {
   vcardEnabled?: boolean;
 }
 
-import type { BgPattern, CardSurfaceStyle, HeroArtworkId } from '@repo/shared';
+import type {
+  BgPattern,
+  CardSurfaceStyle,
+  HeroArtworkId,
+  HeroStyle,
+  ParticleEffect,
+  SocialChipsStyle,
+  TitleEffect,
+} from '@repo/shared';
 
 export class UpdateCustomThemeDto {
   @ApiProperty({ enum: BgType, default: BgType.SOLID })
@@ -55,6 +63,27 @@ export class UpdateCustomThemeDto {
 
   @ApiPropertyOptional({ example: '#10b981', nullable: true })
   accentColor?: string | null;
+
+  @ApiPropertyOptional({ example: 'NONE', default: 'NONE' })
+  particleEffect?: ParticleEffect;
+
+  @ApiPropertyOptional({ example: 'STATIC', default: 'STATIC' })
+  titleEffect?: TitleEffect;
+
+  @ApiPropertyOptional({ example: 'COMPACT', default: 'COMPACT' })
+  heroStyle?: HeroStyle;
+
+  @ApiPropertyOptional({ example: 'https://images.unsplash.com/...', nullable: true })
+  heroBannerUrl?: string | null;
+
+  @ApiPropertyOptional({ example: 'DEFAULT', default: 'DEFAULT' })
+  socialStyle?: SocialChipsStyle;
+
+  @ApiPropertyOptional({ example: false, default: false })
+  scrollAutoActivate?: boolean;
+
+  @ApiPropertyOptional({ example: false, default: false })
+  stickyMobileBar?: boolean;
 
   @ApiProperty({ enum: BtnStyle, default: BtnStyle.FILLED })
   btnStyle!: BtnStyle;

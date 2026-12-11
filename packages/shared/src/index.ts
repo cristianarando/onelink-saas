@@ -129,8 +129,36 @@ export const CardSurfaceStyleEnum = z.enum([
   'BORDERED',
   'MINIMAL',
   'NEO_BRUTALIST',
+  'KINETIC_SLASH',
 ]);
 export type CardSurfaceStyle = z.infer<typeof CardSurfaceStyleEnum>;
+
+export const ParticleEffectEnum = z.enum([
+  'NONE',
+  'EMBERS',
+  'STARFIELD',
+  'SNOW',
+  'MATRIX',
+]);
+export type ParticleEffect = z.infer<typeof ParticleEffectEnum>;
+
+export const TitleEffectEnum = z.enum([
+  'STATIC',
+  'TYPEWRITER',
+  'GLOW',
+  'SHIMMER',
+]);
+export type TitleEffect = z.infer<typeof TitleEffectEnum>;
+
+export const HeroStyleEnum = z.enum(['COMPACT', 'FULL_BLEED']);
+export type HeroStyle = z.infer<typeof HeroStyleEnum>;
+
+export const SocialChipsStyleEnum = z.enum([
+  'DEFAULT',
+  'KINETIC_STATIC',
+  'KINETIC_WAVE',
+]);
+export type SocialChipsStyle = z.infer<typeof SocialChipsStyleEnum>;
 
 export const HeroArtworkEnum = z.enum([
   'none',
@@ -159,6 +187,13 @@ export const UpdateCustomThemeSchema = z
       .regex(/^#[0-9a-fA-F]{6}$/, 'Accent color must be a 6-digit HEX color')
       .nullable()
       .optional(),
+    particleEffect: ParticleEffectEnum.default('NONE'),
+    titleEffect: TitleEffectEnum.default('STATIC'),
+    heroStyle: HeroStyleEnum.default('COMPACT'),
+    heroBannerUrl: z.string().max(500).nullable().optional(),
+    socialStyle: SocialChipsStyleEnum.default('DEFAULT'),
+    scrollAutoActivate: z.boolean().default(false),
+    stickyMobileBar: z.boolean().default(false),
     btnStyle: BtnStyleEnum.default('FILLED'),
     btnColor: z.string().min(1, 'Button color is required'),
     btnTextColor: z.string().min(1, 'Button text color is required'),
@@ -206,6 +241,44 @@ export const UpdateCustomThemeSchema = z
           code: z.ZodIssueCode.custom,
           path: ['bgValue'],
           message: 'Background image URL must be a valid https:// URL',
+        });
+      }
+    }
+    if (val.heroBannerUrl && val.heroBannerUrl.trim().length > 0) {
+      const bannerRaw = val.heroBannerUrl.trim();
+      const bannerLower = bannerRaw.toLowerCase();
+      if (
+        /[;{}]/.test(bannerRaw) ||
+        bannerLower.includes('expression(') ||
+        bannerLower.includes('@import') ||
+        bannerLower.includes('javascript:') ||
+        bannerLower.includes('data:')
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['heroBannerUrl'],
+          message: 'Hero banner URL contains unsafe characters or directives',
+        });
+        return;
+      }
+      try {
+        const parsedBanner = new URL(bannerRaw);
+        if (
+          parsedBanner.protocol !== 'https:' ||
+          parsedBanner.username ||
+          parsedBanner.password
+        ) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['heroBannerUrl'],
+            message: 'Hero banner URL must be a credential-free https:// URL',
+          });
+        }
+      } catch {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['heroBannerUrl'],
+          message: 'Hero banner URL must be a valid https:// URL',
         });
       }
     }
@@ -648,6 +721,13 @@ export interface CanonicalThemePreset {
   bgPattern?: BgPattern;
   cardStyle?: CardSurfaceStyle;
   accentColor?: string;
+  particleEffect?: ParticleEffect;
+  titleEffect?: TitleEffect;
+  heroStyle?: HeroStyle;
+  heroBannerUrl?: string | null;
+  socialStyle?: SocialChipsStyle;
+  scrollAutoActivate?: boolean;
+  stickyMobileBar?: boolean;
   btnStyle: 'FILLED' | 'OUTLINE' | 'SHADOW' | 'ROUNDED' | 'GLASS';
   btnColor: string;
   btnTextColor: string;
@@ -913,6 +993,72 @@ export const CANONICAL_THEME_PRESETS: CanonicalThemePreset[] = [
     btnTextColor: '#09090b',
     textColor: '#0f172a',
     btnRadius: 10,
+    fontFamily: 'Outfit',
+    isPro: true,
+  },
+  {
+    id: 'kinetic-ember',
+    name: 'Kinetic Ember',
+    bgType: 'SOLID',
+    bgValue: '#09090b',
+    bgPattern: 'MINIMAL',
+    cardStyle: 'KINETIC_SLASH',
+    accentColor: '#e8763a',
+    particleEffect: 'EMBERS',
+    titleEffect: 'TYPEWRITER',
+    heroStyle: 'FULL_BLEED',
+    socialStyle: 'KINETIC_WAVE',
+    scrollAutoActivate: true,
+    stickyMobileBar: true,
+    btnStyle: 'FILLED',
+    btnColor: '#18181b',
+    btnTextColor: '#fafafa',
+    textColor: '#fafafa',
+    btnRadius: 4,
+    fontFamily: 'Cinzel',
+    isPro: true,
+  },
+  {
+    id: 'kinetic-emerald',
+    name: 'Kinetic Emerald',
+    bgType: 'SOLID',
+    bgValue: '#070a09',
+    bgPattern: 'GRID',
+    cardStyle: 'KINETIC_SLASH',
+    accentColor: '#10b981',
+    particleEffect: 'MATRIX',
+    titleEffect: 'GLOW',
+    heroStyle: 'FULL_BLEED',
+    socialStyle: 'KINETIC_WAVE',
+    scrollAutoActivate: true,
+    stickyMobileBar: true,
+    btnStyle: 'FILLED',
+    btnColor: '#111614',
+    btnTextColor: '#ecfdf5',
+    textColor: '#ecfdf5',
+    btnRadius: 4,
+    fontFamily: 'Space Grotesk',
+    isPro: true,
+  },
+  {
+    id: 'kinetic-violet',
+    name: 'Kinetic Violet',
+    bgType: 'SOLID',
+    bgValue: '#090714',
+    bgPattern: 'AURORA',
+    cardStyle: 'KINETIC_SLASH',
+    accentColor: '#8b5cf6',
+    particleEffect: 'STARFIELD',
+    titleEffect: 'SHIMMER',
+    heroStyle: 'FULL_BLEED',
+    socialStyle: 'KINETIC_STATIC',
+    scrollAutoActivate: true,
+    stickyMobileBar: true,
+    btnStyle: 'FILLED',
+    btnColor: '#161129',
+    btnTextColor: '#f5f3ff',
+    textColor: '#f5f3ff',
+    btnRadius: 4,
     fontFamily: 'Outfit',
     isPro: true,
   },
