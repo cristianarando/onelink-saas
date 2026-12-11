@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import {
   GripVertical,
   ExternalLink,
@@ -16,7 +17,13 @@ import {
   StickyNote,
   Code2,
   Sparkles,
+  Layers,
+  GitBranch,
+  LayoutGrid,
+  Activity,
+  AlertCircle,
 } from "lucide-react";
+import type { HubConfig, SmartRoutingRule } from "@repo/shared";
 import { renderLinkIcon } from "./IconHelper";
 
 export interface StudioLinkItem {
@@ -24,7 +31,7 @@ export interface StudioLinkItem {
   title: string;
   url: string;
   content?: string | null;
-  type: "LINK" | "HEADER" | "DIVIDER" | "DONATION" | "NOTE" | "EMBED";
+  type: "LINK" | "HEADER" | "DIVIDER" | "DONATION" | "NOTE" | "EMBED" | "HUB";
   isActive: boolean;
   clicks: number;
   badge?: string;
@@ -37,12 +44,26 @@ export interface StudioLinkItem {
   isPasswordProtected?: boolean;
   password?: string | null;
   isAgeRestricted?: boolean;
+  category?: string | null;
+  tags?: string[];
+  colSpan?: number | null;
+  routingRules?: SmartRoutingRule[] | null;
+  hasSmartRouting?: boolean;
+  hubSlug?: string | null;
+  hubConfig?: HubConfig | null;
+  healthStatus?: string | null;
+  healthStatusCode?: number | null;
+  healthLatencyMs?: number | null;
+  healthCheckedAt?: string | null;
 }
 
 interface LinkCardProps {
   item: StudioLinkItem;
   index: number;
   totalItems: number;
+  username?: string;
+  isSelected?: boolean;
+  onToggleSelect?: (id: string) => void;
   onToggleActive: (id: string) => void;
   onEdit: (item: StudioLinkItem) => void;
   onDelete: (id: string) => void;
@@ -58,6 +79,9 @@ export function LinkCard({
   item,
   index,
   totalItems,
+  username,
+  isSelected = false,
+  onToggleSelect,
   onToggleActive,
   onEdit,
   onDelete,
@@ -70,6 +94,16 @@ export function LinkCard({
 }: LinkCardProps) {
   const [isHovered, setIsHovered] = useState(false);
 
+  const selectionBox = onToggleSelect ? (
+    <input
+      type="checkbox"
+      checked={isSelected}
+      onChange={() => onToggleSelect(item.id)}
+      aria-label={`Select ${item.title}`}
+      className="w-4 h-4 rounded border-zinc-600 bg-zinc-900 accent-emerald-400 cursor-pointer shrink-0 mr-2"
+    />
+  ) : null;
+
   // If item is a SECTION HEADER
   if (item.type === "HEADER") {
     return (
@@ -78,9 +112,12 @@ export function LinkCard({
         onDragStart={(e) => onDragStart(e, index)}
         onDragOver={(e) => onDragOver(e, index)}
         onDrop={(e) => onDrop(e, index)}
-        className="tactile-card group flex items-center justify-between bg-zinc-900/60 border border-dashed border-zinc-700/60 rounded-xl px-4 py-3 my-1 hover:border-zinc-500 transition-all duration-150 select-none"
+        className={`tactile-card group flex items-center justify-between bg-zinc-900/60 border border-dashed rounded-xl px-4 py-3 my-1 hover:border-zinc-500 transition-all duration-150 select-none ${
+          isSelected ? "border-emerald-500/60 ring-1 ring-emerald-500/30" : "border-zinc-700/60"
+        }`}
       >
         <div className="flex items-center space-x-3">
+          {selectionBox}
           <div className="cursor-grab active:cursor-grabbing text-zinc-500 group-hover:text-white transition-colors">
             <GripVertical className="w-4 h-4" />
           </div>
@@ -135,9 +172,12 @@ export function LinkCard({
         onDragStart={(e) => onDragStart(e, index)}
         onDragOver={(e) => onDragOver(e, index)}
         onDrop={(e) => onDrop(e, index)}
-        className="tactile-card group flex items-center justify-between bg-zinc-900/40 border border-zinc-800 rounded-xl px-4 py-2.5 my-1 hover:border-zinc-600 transition-all select-none"
+        className={`tactile-card group flex items-center justify-between bg-zinc-900/40 border rounded-xl px-4 py-2.5 my-1 hover:border-zinc-600 transition-all select-none ${
+          isSelected ? "border-emerald-500/60 ring-1 ring-emerald-500/30" : "border-zinc-800"
+        }`}
       >
         <div className="flex items-center space-x-3 w-full pr-4">
+          {selectionBox}
           <div className="cursor-grab active:cursor-grabbing text-zinc-500 group-hover:text-white transition-colors">
             <GripVertical className="w-4 h-4" />
           </div>
@@ -177,10 +217,27 @@ export function LinkCard({
 
   // Get matching icon based on configured icon or URL
   const getIcon = () => {
+    if (item.type === "HUB") {
+      return <Layers className="w-4 h-4 text-emerald-400" />;
+    }
     return renderLinkIcon(item.thumbnailUrl, item.url, "w-4 h-4 text-white");
   };
 
   const formattedClicks = item.clicks >= 1000 ? `${(item.clicks / 1000).toFixed(1)}k` : `${item.clicks}`;
+  const routingCount = Array.isArray(item.routingRules)
+    ? item.routingRules.length
+    : 0;
+  const sublineText =
+    item.type === "NOTE"
+      ? `📝 ${item.content || (item.url !== "#" ? item.url : "")}`
+      : item.type === "HUB" && item.hubSlug
+        ? `/${username || "creator"}/h/${item.hubSlug}`
+        : item.url.replace(/^https?:\/\//, "");
+  const cleanUserHandle = (username || "").replace(/^@/, "").toLowerCase();
+  const hubPreviewHref =
+    item.type === "HUB" && item.hubSlug && cleanUserHandle
+      ? `/${encodeURIComponent(cleanUserHandle)}/h/${encodeURIComponent(item.hubSlug)}`
+      : null;
 
   return (
     <div
@@ -191,13 +248,16 @@ export function LinkCard({
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       className={`tactile-card group relative flex flex-col sm:flex-row sm:items-center bg-[#121215] border rounded-xl p-3 sm:p-4 gap-2.5 sm:gap-3 transition-all duration-150 select-none ${
-        item.isActive
-          ? "border-zinc-800 hover:border-zinc-600"
-          : "border-zinc-800/50 bg-[#121215]/60 opacity-60"
+        isSelected
+          ? "border-emerald-500/70 ring-1 ring-emerald-500/30"
+          : item.isActive
+            ? "border-zinc-800 hover:border-zinc-600"
+            : "border-zinc-800/50 bg-[#121215]/60 opacity-60"
       }`}
     >
       {/* TOP ROW (Mobile) / INLINE LEFT (Desktop) */}
       <div className="flex items-center justify-between sm:justify-start w-full sm:w-auto flex-1 min-w-0">
+        {selectionBox}
         {/* 6-dot drag handle */}
         <div
           className="cursor-grab active:cursor-grabbing text-zinc-500 group-hover:text-white mr-2.5 sm:mr-3 shrink-0 flex items-center transition-colors"
@@ -261,6 +321,57 @@ export function LinkCard({
                 {item.badge}
               </span>
             )}
+            {item.type === "HUB" && (
+              <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[9px] font-mono font-semibold text-emerald-300 flex items-center gap-1 shrink-0">
+                <Layers className="w-2.5 h-2.5" /> HUB
+              </span>
+            )}
+            {routingCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/30 text-[9px] font-mono text-sky-300 flex items-center gap-1 shrink-0">
+                <GitBranch className="w-2.5 h-2.5" /> Smart ({routingCount})
+              </span>
+            )}
+            {item.colSpan === 2 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-[9px] font-mono text-indigo-300 flex items-center gap-1 shrink-0">
+                <LayoutGrid className="w-2.5 h-2.5" /> 2× Bento
+              </span>
+            )}
+            {item.category && (
+              <span className="px-1.5 py-0.5 rounded-full bg-zinc-800/90 border border-white/10 text-[9px] font-mono text-zinc-300 shrink-0">
+                {item.category}
+              </span>
+            )}
+            {item.healthStatus && (
+              <span
+                className={`px-1.5 py-0.5 rounded-full border text-[9px] font-mono flex items-center gap-1 shrink-0 ${
+                  item.healthStatus === "healthy"
+                    ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
+                    : item.healthStatus === "redirect"
+                      ? "bg-amber-500/10 border-amber-500/30 text-amber-300"
+                      : "bg-rose-500/10 border-rose-500/30 text-rose-300"
+                }`}
+                title={
+                  item.healthCheckedAt
+                    ? `Last probed: ${new Date(item.healthCheckedAt).toLocaleString()}`
+                    : "Link health status"
+                }
+              >
+                {item.healthStatus === "healthy" || item.healthStatus === "redirect" ? (
+                  <Activity className="w-2.5 h-2.5" />
+                ) : (
+                  <AlertCircle className="w-2.5 h-2.5" />
+                )}
+                <span>
+                  {item.healthStatus === "healthy"
+                    ? `OK${item.healthLatencyMs != null ? ` · ${item.healthLatencyMs}ms` : ""}`
+                    : item.healthStatus === "redirect"
+                      ? `3xx${item.healthStatusCode ? ` (${item.healthStatusCode})` : ""}`
+                      : item.healthStatus === "timeout"
+                        ? "Timeout"
+                        : `Broken${item.healthStatusCode ? ` (${item.healthStatusCode})` : ""}`}
+                </span>
+              </span>
+            )}
             {item.type === "EMBED" && (
               <span className="px-1.5 py-0.5 rounded-full bg-sky-500/10 border border-sky-500/30 text-[9px] font-mono text-sky-300 flex items-center gap-1 shrink-0">
                 <Code2 className="w-2.5 h-2.5" /> Embed
@@ -296,9 +407,7 @@ export function LinkCard({
           {/* Desktop Subline: URL and Clicks */}
           <div className="hidden sm:flex items-center space-x-3 mt-1">
             <span className="text-xs font-mono text-zinc-500 truncate max-w-50 sm:max-w-65 group-hover:text-zinc-400 transition-colors">
-              {item.type === "NOTE"
-                ? `📝 ${item.content || (item.url !== "#" ? item.url : "")}`
-                : item.url.replace(/^https?:\/\//, "")}
+              {sublineText}
             </span>
             <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full bg-zinc-900 border border-white/5 text-[11px] font-mono text-zinc-400 shrink-0">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
@@ -334,9 +443,7 @@ export function LinkCard({
         {/* Mobile URL & Clicks Counter */}
         <div className="flex sm:hidden items-center space-x-2 min-w-0 pr-2">
           <span className="text-[11px] font-mono text-zinc-500 truncate max-w-32.5 xs:max-w-[170px]">
-            {item.type === "NOTE"
-              ? `📝 ${item.content || (item.url !== "#" ? item.url : "")}`
-              : item.url.replace(/^https?:\/\//, "")}
+            {sublineText}
           </span>
           <span className="inline-flex items-center space-x-1 px-1.5 py-0.5 rounded-full bg-zinc-900 border border-white/5 text-[10px] font-mono text-zinc-400 shrink-0">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
@@ -354,7 +461,17 @@ export function LinkCard({
             <Copy className="w-3.5 h-3.5" />
           </button>
 
-          {(item.type === "LINK" || item.type === "DONATION" || item.type === "EMBED" || !item.type) && item.url && (
+          {hubPreviewHref ? (
+            <Link
+              href={hubPreviewHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10 active:scale-90 transition-all cursor-pointer"
+              title="Preview Public HUB Page"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+            </Link>
+          ) : (item.type === "LINK" || item.type === "DONATION" || item.type === "EMBED" || !item.type) && item.url && item.url !== "#" && (
             <a
               href={item.url.startsWith("http") ? item.url : "https://" + item.url}
               target="_blank"

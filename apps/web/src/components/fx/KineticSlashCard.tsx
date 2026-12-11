@@ -20,6 +20,8 @@ export interface KineticSlashCardProps {
   isEffectiveBtnLight: boolean;
   cardIndex?: number;
   scrollAutoActivate?: boolean;
+  targetBlank?: boolean;
+  actionLabel?: string;
   onClick?: (e: React.MouseEvent<HTMLAnchorElement>) => void;
 }
 
@@ -37,6 +39,8 @@ export function KineticSlashCard({
   isEffectiveBtnLight,
   cardIndex = 0,
   scrollAutoActivate = false,
+  targetBlank = true,
+  actionLabel = "Open",
   onClick,
 }: KineticSlashCardProps) {
   const { ref, isCenterActive } =
@@ -50,8 +54,8 @@ export function KineticSlashCard({
     <a
       ref={ref}
       href={href}
-      target="_blank"
-      rel="noopener noreferrer"
+      target={targetBlank ? "_blank" : undefined}
+      rel={targetBlank ? "noopener noreferrer" : undefined}
       onClick={onClick}
       data-kinetic-active={isCenterActive ? "true" : undefined}
       style={
@@ -134,7 +138,7 @@ export function KineticSlashCard({
         >
           <span className="truncate font-semibold">{title}</span>
           <span className="inline-flex items-center gap-1 shrink-0">
-            <span>Open</span>
+            <span>{actionLabel}</span>
             <ChevronRight className="w-3.5 h-3.5" />
           </span>
         </div>

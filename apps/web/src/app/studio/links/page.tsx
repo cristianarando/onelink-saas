@@ -3,11 +3,13 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Plus, Heading, Minus, Sparkles, ArrowUpDown, Lock, Coffee, X, CheckCircle2, Sliders, Eye, StickyNote, AlertTriangle, Code2 } from "lucide-react";
+import { Plus, Heading, Minus, Sparkles, ArrowUpDown, Lock, Coffee, X, CheckCircle2, Sliders, Eye, StickyNote, AlertTriangle, Code2, Layers, Activity } from "lucide-react";
 import { LinkCard, StudioLinkItem } from "@/components/studio/LinkCard";
 import { AddEditLinkModal } from "@/components/studio/AddEditLinkModal";
+import { BulkActionBar } from "@/components/studio/BulkActionBar";
 import { PhonePreview, PhonePreviewTheme } from "@/components/studio/PhonePreview";
 import { SocialLinksManager } from "@/components/studio/SocialLinksManager";
+import type { HubConfig, SmartRoutingRule } from "@repo/shared";
 
 import {
   fetchProfile,
@@ -20,6 +22,8 @@ import {
   apiUpdateLink,
   apiDeleteLink,
   apiReorderLinks,
+  apiBulkLinkAction,
+  apiRunLinkHealthCheck,
   fetchSocialLinks,
   SocialLinkItem,
 } from "@/lib/api-client";
@@ -35,8 +39,12 @@ export default function StudioLinksPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<StudioLinkItem | null>(null);
   const [modalDefaultType, setModalDefaultType] = useState<
-    "LINK" | "HEADER" | "DIVIDER" | "DONATION" | "NOTE" | "EMBED"
+    "LINK" | "HEADER" | "DIVIDER" | "DONATION" | "NOTE" | "EMBED" | "HUB"
   >("LINK");
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [scanningHealth, setScanningHealth] = useState(false);
+  const [healthBanner, setHealthBanner] = useState<string | null>(null);
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   const [subscription, setSubscription] = useState<BillingSubscription | null>(null);
   const [profileUsername, setProfileUsername] = useState("");
@@ -133,10 +141,26 @@ export default function StudioLinksPage() {
           );
 
           const resolvedTheme = fullProfile.customTheme || fullProfile.theme;
+          const customTheme = fullProfile.customTheme;
           if (resolvedTheme) {
             setActiveTheme({
               bgType: resolvedTheme.bgType,
               bgValue: resolvedTheme.bgValue,
+              bgPattern: customTheme?.bgPattern ?? resolvedTheme.bgPattern,
+              bgScrimOpacity: customTheme?.bgScrimOpacity,
+              bgBlur: customTheme?.bgBlur,
+              cardStyle: customTheme?.cardStyle,
+              heroArtwork: customTheme?.heroArtwork,
+              accentColor: customTheme?.accentColor,
+              particleEffect: customTheme?.particleEffect,
+              titleEffect: customTheme?.titleEffect,
+              heroStyle: customTheme?.heroStyle,
+              heroBannerUrl: customTheme?.heroBannerUrl,
+              socialStyle: customTheme?.socialStyle,
+              scrollAutoActivate: customTheme?.scrollAutoActivate,
+              stickyMobileBar: customTheme?.stickyMobileBar,
+              layoutMode: customTheme?.layoutMode,
+              enablePublicFilters: customTheme?.enablePublicFilters,
               btnStyle: resolvedTheme.btnStyle,
               btnColor: resolvedTheme.btnColor,
               btnTextColor: resolvedTheme.btnTextColor,
@@ -157,6 +181,21 @@ export default function StudioLinksPage() {
               setActiveTheme((current) => current || {
                 bgType: p.bgType || "SOLID",
                 bgValue: p.bgValue || "#09090b",
+                bgPattern: p.bgPattern,
+                bgScrimOpacity: p.bgScrimOpacity,
+                bgBlur: p.bgBlur,
+                cardStyle: p.cardStyle,
+                heroArtwork: p.heroArtwork,
+                accentColor: p.accentColor,
+                particleEffect: p.particleEffect,
+                titleEffect: p.titleEffect,
+                heroStyle: p.heroStyle,
+                heroBannerUrl: p.heroBannerUrl,
+                socialStyle: p.socialStyle,
+                scrollAutoActivate: p.scrollAutoActivate,
+                stickyMobileBar: p.stickyMobileBar,
+                layoutMode: p.layoutMode,
+                enablePublicFilters: p.enablePublicFilters,
                 btnStyle: p.btnStyle || "FILLED",
                 btnColor: p.btnColor || "#18181b",
                 btnTextColor: p.btnTextColor || "#fafafa",
@@ -199,7 +238,7 @@ export default function StudioLinksPage() {
             title: string;
             url?: string | null;
             content?: string | null;
-            type: "LINK" | "HEADER" | "DIVIDER" | "DONATION" | "NOTE" | "EMBED";
+            type: "LINK" | "HEADER" | "DIVIDER" | "DONATION" | "NOTE" | "EMBED" | "HUB";
             position: number;
             thumbnailUrl?: string | null;
             badge?: string | null;
@@ -210,11 +249,22 @@ export default function StudioLinksPage() {
             expiresAt?: string | null;
             isPasswordProtected?: boolean;
             isAgeRestricted?: boolean;
+            category?: string | null;
+            tags?: string[];
+            colSpan?: number | null;
+            routingRules?: SmartRoutingRule[] | null;
+            hasSmartRouting?: boolean;
+            hubSlug?: string | null;
+            hubConfig?: HubConfig | null;
+            healthStatus?: string | null;
+            healthStatusCode?: number | null;
+            healthLatencyMs?: number | null;
+            healthCheckedAt?: string | null;
           }
           const mapped: StudioLinkItem[] = allLinks.map((l: ApiLinkItem) => ({
             id: l.id,
             title: l.title,
-            url: l.type === "NOTE" ? "#" : (l.url || "#"),
+            url: l.type === "NOTE" ? "#" : (l.url || (l.type === "HUB" ? "" : "#")),
             content: l.content ?? (l.type === "NOTE" && l.url && l.url !== "#" ? l.url : undefined),
             type: l.type,
             thumbnailUrl: l.thumbnailUrl,
@@ -227,6 +277,17 @@ export default function StudioLinksPage() {
             expiresAt: l.expiresAt,
             isPasswordProtected: l.isPasswordProtected,
             isAgeRestricted: l.isAgeRestricted,
+            category: l.category ?? null,
+            tags: Array.isArray(l.tags) ? l.tags : [],
+            colSpan: l.colSpan === 2 ? 2 : 1,
+            routingRules: Array.isArray(l.routingRules) ? l.routingRules : null,
+            hasSmartRouting: Boolean(l.hasSmartRouting),
+            hubSlug: l.hubSlug ?? null,
+            hubConfig: l.hubConfig ?? null,
+            healthStatus: l.healthStatus ?? null,
+            healthStatusCode: l.healthStatusCode ?? null,
+            healthLatencyMs: l.healthLatencyMs ?? null,
+            healthCheckedAt: l.healthCheckedAt ?? null,
           }));
           mapped.sort((a, b) => a.position - b.position);
           setItems(mapped);
@@ -279,6 +340,40 @@ export default function StudioLinksPage() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isAutoArchiveModalOpen]);
+
+  // Listen for Command Palette actions (?action=new-link | ?action=new-hub or custom event)
+  useEffect(() => {
+    let urlTimer: ReturnType<typeof setTimeout> | null = null;
+    if (typeof window !== "undefined") {
+      const action = new URLSearchParams(window.location.search).get("action");
+      if (action === "new-link" || action === "new-hub") {
+        urlTimer = setTimeout(() => {
+          setEditingItem(null);
+          setModalDefaultType(action === "new-hub" ? "HUB" : "LINK");
+          setModalOpen(true);
+        }, 0);
+      }
+    }
+
+    const handleStudioCommand = (event: Event) => {
+      const custom = event as CustomEvent<{ action?: string }>;
+      if (custom.detail?.action === "new-link") {
+        setEditingItem(null);
+        setModalDefaultType("LINK");
+        setModalOpen(true);
+      } else if (custom.detail?.action === "new-hub") {
+        setEditingItem(null);
+        setModalDefaultType("HUB");
+        setModalOpen(true);
+      }
+    };
+
+    window.addEventListener("onelink:studio-command", handleStudioCommand);
+    return () => {
+      if (urlTimer) clearTimeout(urlTimer);
+      window.removeEventListener("onelink:studio-command", handleStudioCommand);
+    };
+  }, []);
 
   // Save to profile-scoped localStorage whenever items change
   const updateItems = (newItems: StudioLinkItem[], overrideProfileId?: string) => {
@@ -414,12 +509,18 @@ export default function StudioLinksPage() {
       try {
         const created = await apiCreateLink(activeProfileId, {
           title: newItem.title,
-          url: newItem.url,
+          url: newItem.url || null,
           content: newItem.content,
           type: newItem.type,
           thumbnailUrl: newItem.thumbnailUrl,
           badge: newItem.badge,
           isFeatured: newItem.isFeatured,
+          category: newItem.category ?? null,
+          tags: newItem.tags ?? [],
+          colSpan: newItem.colSpan ?? 1,
+          routingRules: newItem.routingRules ?? null,
+          hubSlug: null,
+          hubConfig: newItem.hubConfig ?? null,
           startsAt: newItem.startsAt,
           expiresAt: newItem.expiresAt,
           isPasswordProtected: newItem.isPasswordProtected,
@@ -427,7 +528,11 @@ export default function StudioLinksPage() {
           isAgeRestricted: newItem.isAgeRestricted,
         });
         if (created?.id) {
-          const finalItems = reindexed.map((it) => (it.id === tempId ? { ...it, id: created.id } : it));
+          const finalItems = reindexed.map((it) =>
+            it.id === tempId
+              ? { ...it, id: created.id, hubSlug: created.hubSlug ?? it.hubSlug }
+              : it
+          );
           updateItems(finalItems, activeProfileId);
           setActionError(null);
           await apiReorderLinks(activeProfileId, finalItems.map((it) => it.id)).catch(() => {});
@@ -463,10 +568,107 @@ export default function StudioLinksPage() {
   };
 
   // Open modal for new item
-  const handleOpenAdd = (type: "LINK" | "HEADER" | "DIVIDER" | "DONATION" | "NOTE" | "EMBED") => {
+  const handleOpenAdd = (
+    type: "LINK" | "HEADER" | "DIVIDER" | "DONATION" | "NOTE" | "EMBED" | "HUB"
+  ) => {
     setEditingItem(null);
     setModalDefaultType(type);
     setModalOpen(true);
+  };
+
+  // Selection & Bulk Actions
+  const handleToggleSelect = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const handleBulkAction = async (action: "ACTIVATE" | "PAUSE" | "DELETE") => {
+    const activeProfileId = await getActiveProfileId();
+    if (!activeProfileId || selectedIds.length === 0) return;
+
+    const previousItems = items;
+    const targetSet = new Set(selectedIds);
+    setBulkBusy(true);
+    try {
+      if (action === "ACTIVATE") {
+        updateItems(
+          items.map((it) => (targetSet.has(it.id) ? { ...it, isActive: true } : it)),
+          activeProfileId
+        );
+      } else if (action === "PAUSE") {
+        updateItems(
+          items.map((it) => (targetSet.has(it.id) ? { ...it, isActive: false } : it)),
+          activeProfileId
+        );
+      } else {
+        updateItems(
+          items
+            .filter((it) => !targetSet.has(it.id))
+            .map((it, idx) => ({ ...it, position: idx })),
+          activeProfileId
+        );
+      }
+
+      await apiBulkLinkAction(activeProfileId, selectedIds, action);
+      setSelectedIds([]);
+      setActionError(null);
+    } catch (err: unknown) {
+      updateItems(previousItems, activeProfileId);
+      setActionError(err instanceof Error ? err.message : "Bulk operation failed.");
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  // Enterprise Link Health Probe Scan
+  const handleScanLinkHealth = async () => {
+    const planCode = subscription?.plan?.code || "FREE";
+    if (planCode !== "ENTERPRISE") {
+      setActionError(
+        "Automated Link Health Monitor requires Enterprise Studio ($5/mo). Upgrade in Billing."
+      );
+      return;
+    }
+    const activeProfileId = await getActiveProfileId();
+    if (!activeProfileId) return;
+
+    setScanningHealth(true);
+    setHealthBanner(null);
+    setActionError(null);
+    try {
+      const res = await apiRunLinkHealthCheck(activeProfileId);
+      const map = new Map(res.results.map((r) => [r.id, r]));
+      const nowIso = new Date().toISOString();
+      const updated = items.map((it) => {
+        const probe = map.get(it.id);
+        if (!probe) return it;
+        return {
+          ...it,
+          healthStatus: probe.status,
+          healthStatusCode: probe.statusCode,
+          healthLatencyMs: probe.latencyMs,
+          healthCheckedAt: nowIso,
+        };
+      });
+      updateItems(updated, activeProfileId);
+
+      const brokenCount = res.results.filter(
+        (r) => r.status === "broken" || r.status === "timeout"
+      ).length;
+      setHealthBanner(
+        res.checkedCount === 0
+          ? "No active external URLs found to probe."
+          : brokenCount > 0
+            ? `Scanned ${res.checkedCount} link(s): ${brokenCount} flagged broken or timed out.`
+            : `Scanned ${res.checkedCount} link(s): all destinations responded healthy!`
+      );
+      setTimeout(() => setHealthBanner(null), 6000);
+    } catch (err: unknown) {
+      setActionError(err instanceof Error ? err.message : "Failed to run link health probe.");
+    } finally {
+      setScanningHealth(false);
+    }
   };
 
   // Open modal for editing item
@@ -500,15 +702,21 @@ export default function StudioLinksPage() {
 
     if (data.id) {
       // Edit existing link
-      await apiUpdateLink(data.id, activeProfileId, {
+      const saved = await apiUpdateLink(data.id, activeProfileId, {
         title: data.title,
-        url: data.url,
+        url: data.url || null,
         content: data.content ?? null,
         type: data.type,
         thumbnailUrl: data.thumbnailUrl,
         badge: data.badge,
         isFeatured: data.isFeatured,
         isActive: data.isActive,
+        category: data.category ?? null,
+        tags: data.tags ?? [],
+        colSpan: data.colSpan ?? 1,
+        routingRules: data.routingRules ?? null,
+        hubSlug: data.hubSlug ?? null,
+        hubConfig: data.hubConfig ?? null,
         startsAt: data.startsAt,
         expiresAt: data.expiresAt,
         isPasswordProtected: data.isPasswordProtected,
@@ -521,13 +729,19 @@ export default function StudioLinksPage() {
           ? {
               ...it,
               title: data.title,
-              url: data.type === "NOTE" ? "#" : data.url,
+              url: data.type === "NOTE" ? "#" : (saved.url ?? data.url),
               content: data.content,
               type: data.type,
               thumbnailUrl: data.thumbnailUrl,
               isActive: data.isActive,
               isFeatured: data.isFeatured,
               badge: data.badge,
+              category: saved.category ?? data.category,
+              tags: Array.isArray(saved.tags) ? saved.tags : data.tags,
+              colSpan: saved.colSpan ?? data.colSpan,
+              routingRules: saved.routingRules ?? data.routingRules,
+              hubSlug: saved.hubSlug ?? data.hubSlug,
+              hubConfig: saved.hubConfig ?? data.hubConfig,
               startsAt: data.startsAt,
               expiresAt: data.expiresAt,
               isPasswordProtected: data.isPasswordProtected,
@@ -541,12 +755,18 @@ export default function StudioLinksPage() {
       // Create new link
       const created = await apiCreateLink(activeProfileId, {
         title: data.title,
-        url: data.url,
+        url: data.url || null,
         content: data.content ?? null,
         type: data.type,
         thumbnailUrl: data.thumbnailUrl,
         badge: data.badge,
         isFeatured: data.isFeatured,
+        category: data.category ?? null,
+        tags: data.tags ?? [],
+        colSpan: data.colSpan ?? 1,
+        routingRules: data.routingRules ?? null,
+        hubSlug: data.hubSlug ?? null,
+        hubConfig: data.hubConfig ?? null,
         startsAt: data.startsAt,
         expiresAt: data.expiresAt,
         isPasswordProtected: data.isPasswordProtected,
@@ -557,7 +777,7 @@ export default function StudioLinksPage() {
       const newItem: StudioLinkItem = {
         id: created.id,
         title: created.title || data.title,
-        url: data.type === "NOTE" ? "#" : (created.url || data.url),
+        url: data.type === "NOTE" ? "#" : (created.url ?? data.url),
         content: created.content ?? data.content,
         type: (created.type as StudioLinkItem["type"]) || data.type,
         thumbnailUrl: created.thumbnailUrl || data.thumbnailUrl,
@@ -566,6 +786,12 @@ export default function StudioLinksPage() {
         badge: data.badge,
         clicks: Number(created.clickCount || 0),
         position: items.length,
+        category: created.category ?? data.category,
+        tags: Array.isArray(created.tags) ? created.tags : data.tags,
+        colSpan: created.colSpan ?? data.colSpan,
+        routingRules: created.routingRules ?? data.routingRules,
+        hubSlug: created.hubSlug ?? data.hubSlug,
+        hubConfig: created.hubConfig ?? data.hubConfig,
         startsAt: data.startsAt,
         expiresAt: data.expiresAt,
         isPasswordProtected: data.isPasswordProtected,
@@ -664,9 +890,10 @@ export default function StudioLinksPage() {
   const activeCount = items.filter((i) => i.isActive).length;
   const archivedCount = items.filter((i) => !i.isActive).length;
   const totalDestinationCount = items.filter(
-    (i) => i.type === "LINK" || i.type === "DONATION" || i.type === "EMBED" || !i.type
+    (i) => i.type === "LINK" || i.type === "DONATION" || i.type === "EMBED" || i.type === "HUB" || !i.type
   ).length;
   const isFreeTier = !subscription || subscription.plan?.code === "FREE";
+  const isEnterpriseTier = subscription?.plan?.code === "ENTERPRISE";
   const freeLimitReached = isFreeTier && totalDestinationCount >= 5;
 
   return (
@@ -843,6 +1070,32 @@ export default function StudioLinksPage() {
               <Code2 className="w-3.5 h-3.5" />
               <span>+ Embed</span>
             </button>
+
+            {/* Add HUB Micro-Landing */}
+            <button
+              onClick={() => handleOpenAdd("HUB")}
+              className="inline-flex items-center space-x-1.5 border border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20 rounded-full px-3.5 py-2 text-xs sm:text-sm font-medium transition-all active:scale-95 cursor-pointer"
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>+ HUB Page</span>
+              {!isEnterpriseTier && (
+                <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-black/40 text-purple-300">
+                  ENT
+                </span>
+              )}
+            </button>
+
+            {/* Scan Link Health */}
+            <button
+              type="button"
+              onClick={handleScanLinkHealth}
+              disabled={scanningHealth}
+              className="inline-flex items-center space-x-1.5 border border-zinc-700 bg-zinc-900 text-zinc-200 hover:text-white hover:border-emerald-500/40 rounded-full px-3.5 py-2 text-xs sm:text-sm font-medium transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+              title="Run Enterprise HTTP reachability & latency checks"
+            >
+              <Activity className={`w-3.5 h-3.5 text-emerald-400 ${scanningHealth ? "animate-pulse" : ""}`} />
+              <span>{scanningHealth ? "Scanning..." : "Scan Health"}</span>
+            </button>
           </div>
 
           {/* Filter Chips */}
@@ -880,6 +1133,36 @@ export default function StudioLinksPage() {
           </div>
         </div>
 
+        {/* Health Probe Feedback Banner */}
+        {healthBanner && (
+          <div className="mb-3 p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-between gap-3 text-xs font-mono text-emerald-200">
+            <div className="flex items-center space-x-2">
+              <Activity className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>{healthBanner}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setHealthBanner(null)}
+              className="text-emerald-300 hover:text-white p-1 cursor-pointer"
+              aria-label="Dismiss health notice"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* Multi-select Bulk Actions Bar */}
+        <BulkActionBar
+          selectedCount={selectedIds.length}
+          totalCount={filteredItems.length}
+          loading={bulkBusy}
+          onSelectAll={() => setSelectedIds(filteredItems.map((it) => it.id))}
+          onClearSelection={() => setSelectedIds([])}
+          onActivate={() => void handleBulkAction("ACTIVATE")}
+          onPause={() => void handleBulkAction("PAUSE")}
+          onDelete={() => void handleBulkAction("DELETE")}
+        />
+
         {/* Links Stack */}
         <div className="flex flex-col space-y-3 mt-2">
           {filteredItems.length === 0 ? (
@@ -899,6 +1182,9 @@ export default function StudioLinksPage() {
                 item={item}
                 index={items.findIndex((it) => it.id === item.id)}
                 totalItems={items.length}
+                username={profileUsername}
+                isSelected={selectedIds.includes(item.id)}
+                onToggleSelect={handleToggleSelect}
                 onToggleActive={handleToggleActive}
                 onEdit={handleEdit}
                 onDelete={handleDelete}

@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { ShieldAlert, ChevronRight, Lock, Coffee, StickyNote, Copy, Check, Clock, Sparkles, Play } from "lucide-react";
+import { ShieldAlert, ChevronRight, Lock, Coffee, StickyNote, Copy, Check, Clock, Sparkles, Play, Layers, GitBranch } from "lucide-react";
+import type { HubConfig } from "@repo/shared";
 import { BlurredGatedTeaser } from "@/components/fx/BlurredGatedTeaser";
 import { KineticSlashCard } from "@/components/fx/KineticSlashCard";
 import { ProtectedLinkModal } from "./ProtectedLinkModal";
@@ -21,9 +22,10 @@ interface LinkPillProps {
   title: string;
   url: string | null;
   content?: string | null;
-  type: "LINK" | "HEADER" | "DIVIDER" | "DONATION" | "NOTE" | "EMBED";
+  type: "LINK" | "HEADER" | "DIVIDER" | "DONATION" | "NOTE" | "EMBED" | "HUB";
   thumbnailUrl: string | null;
   profileId: string;
+  username?: string;
   badge?: string | null;
   isFeatured?: boolean;
   expiresAt?: string | null;
@@ -37,6 +39,14 @@ interface LinkPillProps {
   cardIndex?: number;
   isPasswordProtected?: boolean;
   isAgeRestricted?: boolean;
+  category?: string | null;
+  tags?: string[];
+  colSpan?: number | null;
+  hubSlug?: string | null;
+  hubConfig?: HubConfig | null;
+  hasSmartRouting?: boolean;
+  bentoCard?: boolean;
+  compactList?: boolean;
   pageBgColor?: string;
   pageTextColor?: string;
 }
@@ -49,6 +59,7 @@ export function LinkPill({
   type,
   thumbnailUrl,
   profileId,
+  username,
   badge,
   isFeatured = false,
   expiresAt,
@@ -62,6 +73,14 @@ export function LinkPill({
   cardIndex = 0,
   isPasswordProtected = false,
   isAgeRestricted = false,
+  category,
+  tags,
+  colSpan,
+  hubSlug,
+  hubConfig,
+  hasSmartRouting = false,
+  bentoCard = false,
+  compactList = false,
   pageBgColor,
   pageTextColor,
 }: LinkPillProps) {
@@ -166,6 +185,20 @@ export function LinkPill({
     }
   };
 
+  const isHub = type === "HUB" && Boolean(hubSlug) && Boolean(username);
+  const hubPath =
+    isHub && username && hubSlug
+      ? `/${encodeURIComponent(username.replace(/^@/, "").toLowerCase())}/h/${encodeURIComponent(hubSlug)}`
+      : null;
+  const smartRoutePath =
+    !isHub && hasSmartRouting && !isPasswordProtected && username
+      ? `/r/${encodeURIComponent(username.replace(/^@/, "").toLowerCase())}/${encodeURIComponent(id)}`
+      : null;
+  const destination = isPasswordProtected
+    ? "#"
+    : hubPath || smartRoutePath || url || "#";
+  const openSameTab = Boolean(hubPath) || isPasswordProtected;
+
   const handleLinkClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     // Check 18+ gate
     if (isAgeRestricted) {
@@ -186,7 +219,7 @@ export function LinkPill({
       return;
     }
 
-    // Direct link click
+    // Direct / HUB / Smart-routed link click
     sendClickTelemetry();
   };
 
@@ -203,8 +236,12 @@ export function LinkPill({
     }
 
     sendClickTelemetry();
-    if (type !== "EMBED" && url) {
-      window.open(url, "_blank", "noopener,noreferrer");
+    if (type !== "EMBED" && destination !== "#") {
+      if (hubPath) {
+        window.location.assign(hubPath);
+      } else {
+        window.open(destination, "_blank", "noopener,noreferrer");
+      }
     }
   };
 
@@ -214,10 +251,12 @@ export function LinkPill({
       setEmbedUnlockedUrl(unlockedUrl);
       return;
     }
-    window.open(unlockedUrl, "_blank", "noopener,noreferrer");
+    if (hubPath && !unlockedUrl) {
+      window.location.assign(hubPath);
+      return;
+    }
+    window.open(unlockedUrl || hubPath || "#", hubPath && !unlockedUrl ? "_self" : "_blank", "noopener,noreferrer");
   };
-
-  const destination = isPasswordProtected ? "#" : url || "#";
 
   // 2.5 Rich Interactive Media Embed Block (YouTube, Spotify, GitHub Repo)
   if (type === "EMBED") {
@@ -593,8 +632,23 @@ export function LinkPill({
     );
   }
 
-  // 5. Standard Link with Security, Kinetic Mode & Age Indicators
+  // 5. Standard Link / HUB Micro-Landing with Security, Kinetic Mode, Bento & Age Indicators
   const isKineticMode = surface.cardStyle === "KINETIC_SLASH";
+  const hubSubLinksCount = Array.isArray(hubConfig?.subLinks)
+    ? hubConfig.subLinks.length
+    : 0;
+  const hubCoverUrl =
+    isHub && hubConfig?.coverImageUrl && !thumbnailUrl
+      ? hubConfig.coverImageUrl
+      : thumbnailUrl && !thumbnailUrl.startsWith("icon:")
+        ? thumbnailUrl
+        : null;
+  const subtitleText =
+    isHub
+      ? hubConfig?.eyebrow || hubConfig?.summary || (hubSubLinksCount > 0 ? `${hubSubLinksCount} curated resources` : "Open micro-landing")
+      : bentoCard && category
+        ? category
+        : null;
 
   const triggerGatedFlow = () => {
     if (isAgeRestricted) {
@@ -611,8 +665,10 @@ export function LinkPill({
       return;
     }
     sendClickTelemetry();
-    if (url) {
-      window.open(url, "_blank", "noopener,noreferrer");
+    if (hubPath) {
+      window.location.assign(hubPath);
+    } else if (destination !== "#") {
+      window.open(destination, "_blank", "noopener,noreferrer");
     }
   };
 
@@ -632,10 +688,10 @@ export function LinkPill({
       ) : isKineticMode ? (
         <KineticSlashCard
           title={title}
-          url={url}
+          url={url || null}
           href={destination}
-          thumbnailUrl={thumbnailUrl}
-          badge={badge}
+          thumbnailUrl={hubCoverUrl || thumbnailUrl}
+          badge={badge || (isHub ? "HUB" : undefined)}
           isFeatured={isFeatured}
           countdownLabel={countdownLabel}
           accentColor={surface.accentColor}
@@ -644,42 +700,241 @@ export function LinkPill({
           isEffectiveBtnLight={isEffectiveBtnLight}
           cardIndex={cardIndex}
           scrollAutoActivate={scrollAutoActivate}
+          targetBlank={!openSameTab}
+          actionLabel={isHub ? "Explore Hub" : "Open"}
           onClick={handleLinkClick}
         />
+      ) : bentoCard ? (
+        <a
+          href={destination}
+          target={openSameTab ? undefined : "_blank"}
+          rel={openSameTab ? undefined : "noopener noreferrer"}
+          onClick={handleLinkClick}
+          style={buttonSurface.style}
+          className={`group relative flex flex-col justify-between w-full h-full min-h-36 p-4 tactile-press shadow-md shadow-black/20 hover:opacity-95 transition-all duration-150 overflow-hidden ${
+            isFeatured ? "ring-2 ring-amber-400/80 shadow-[0_0_24px_rgba(251,191,36,0.22)]" : ""
+          }`}
+        >
+          {isHub && hubCoverUrl && colSpan === 2 && (
+            <div className="w-full h-24 rounded-xl overflow-hidden mb-3 border border-white/10 bg-black/20 shrink-0">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={hubCoverUrl}
+                alt={title}
+                className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+              />
+            </div>
+          )}
+
+          <div className="flex items-start justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+              {hubCoverUrl ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={hubCoverUrl}
+                  alt=""
+                  className="w-9 h-9 rounded-xl object-cover shrink-0 border border-white/15"
+                />
+              ) : (
+                <div
+                  className={`w-9 h-9 rounded-xl flex items-center justify-center text-current shrink-0 ${
+                    isEffectiveBtnLight ? "bg-black/8" : "bg-white/10"
+                  }`}
+                >
+                  {isHub ? (
+                    <Layers className="w-4 h-4" />
+                  ) : (
+                    renderLinkIcon(thumbnailUrl, url, "w-4 h-4")
+                  )}
+                </div>
+              )}
+              <div className="min-w-0">
+                {subtitleText && (
+                  <span className="block text-[10px] font-mono uppercase tracking-wider opacity-65 truncate">
+                    {subtitleText}
+                  </span>
+                )}
+                <span className="block text-sm md:text-[15px] font-semibold leading-snug line-clamp-2">
+                  {title}
+                </span>
+              </div>
+            </div>
+
+            <ChevronRight
+              className="w-4 h-4 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all shrink-0 mt-0.5"
+              style={{ color: buttonSurface.effectiveTextColor }}
+            />
+          </div>
+
+          <div className="flex items-center flex-wrap gap-1.5 mt-3 pt-2 border-t border-white/10">
+            {isHub && (
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider ${
+                  isEffectiveBtnLight
+                    ? "bg-emerald-600/15 border border-emerald-600/30 text-emerald-900"
+                    : "bg-emerald-400/15 border border-emerald-400/30 text-emerald-300"
+                }`}
+              >
+                <Layers className="w-2.5 h-2.5" />
+                <span>HUB{hubSubLinksCount > 0 ? ` · ${hubSubLinksCount}` : ""}</span>
+              </span>
+            )}
+            {hasSmartRouting && (
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold ${
+                  isEffectiveBtnLight
+                    ? "bg-sky-600/15 border border-sky-600/30 text-sky-900"
+                    : "bg-sky-400/15 border border-sky-400/30 text-sky-200"
+                }`}
+              >
+                <GitBranch className="w-2.5 h-2.5" />
+                <span>Smart</span>
+              </span>
+            )}
+            {isFeatured && (
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider ${
+                  isEffectiveBtnLight
+                    ? "bg-amber-500/20 border border-amber-600/30 text-amber-950"
+                    : "bg-amber-400/20 border border-amber-400/40 text-amber-300"
+                }`}
+              >
+                <Sparkles className="w-2.5 h-2.5" />
+                <span>Spotlight</span>
+              </span>
+            )}
+            {countdownLabel && (
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold ${
+                  isEffectiveBtnLight
+                    ? "bg-blue-500/15 border border-blue-500/30 text-blue-950"
+                    : "bg-blue-500/20 border border-blue-400/30 text-blue-200"
+                }`}
+              >
+                <Clock className="w-2.5 h-2.5" />
+                <span>{countdownLabel}</span>
+              </span>
+            )}
+            {badge && (
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider ${
+                  isEffectiveBtnLight
+                    ? "bg-black/10 border border-black/15 text-zinc-950"
+                    : "bg-white/15 border border-white/20 text-white"
+                }`}
+              >
+                {badge}
+              </span>
+            )}
+            {Array.isArray(tags) &&
+              tags.slice(0, 2).map((tag) => (
+                <span
+                  key={tag}
+                  className={`px-1.5 py-0.5 rounded text-[10px] font-mono opacity-75 ${
+                    isEffectiveBtnLight ? "bg-black/8" : "bg-white/10"
+                  }`}
+                >
+                  #{tag}
+                </span>
+              ))}
+            {isPasswordProtected && (
+              <span
+                className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium ${
+                  isEffectiveBtnLight
+                    ? "bg-purple-100 border border-purple-300 text-purple-900"
+                    : "bg-purple-500/20 text-purple-300"
+                }`}
+              >
+                <Lock className="w-2.5 h-2.5" />
+                <span>PIN</span>
+              </span>
+            )}
+            {isAgeRestricted && (
+              <span
+                className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                  isEffectiveBtnLight
+                    ? "bg-rose-100 border border-rose-300 text-rose-800"
+                    : "bg-rose-500/20 text-rose-300"
+                }`}
+              >
+                <ShieldAlert className="w-2.5 h-2.5" />
+                <span>18+</span>
+              </span>
+            )}
+          </div>
+        </a>
       ) : (
         <a
           href={destination}
-          target={isPasswordProtected ? undefined : "_blank"}
-          rel="noopener noreferrer"
+          target={openSameTab ? undefined : "_blank"}
+          rel={openSameTab ? undefined : "noopener noreferrer"}
           onClick={handleLinkClick}
           style={buttonSurface.style}
-          className={`group relative flex items-center justify-between w-full min-h-14 px-4 py-3 tactile-press shadow-md shadow-black/20 hover:opacity-95 transition-all duration-150 ${
+          className={`group relative flex items-center justify-between w-full ${
+            compactList ? "min-h-11 px-3.5 py-2" : "min-h-14 px-4 py-3"
+          } tactile-press shadow-md shadow-black/20 hover:opacity-95 transition-all duration-150 ${
             isFeatured ? "ring-2 ring-amber-400/80 shadow-[0_0_24px_rgba(251,191,36,0.22)]" : ""
           }`}
         >
         <div className="flex items-center gap-3 min-w-0 pr-2">
-          {thumbnailUrl && !thumbnailUrl.startsWith("icon:") ? (
+          {hubCoverUrl ? (
             /* eslint-disable-next-line @next/next/no-img-element */
             <img
-              src={thumbnailUrl}
+              src={hubCoverUrl}
               alt=""
-              className="w-9 h-9 rounded-full object-cover shrink-0"
+              className={`${compactList ? "w-7 h-7" : "w-9 h-9"} rounded-full object-cover shrink-0`}
             />
           ) : (
             <div
-              className={`w-8 h-8 rounded-full flex items-center justify-center text-current opacity-80 shrink-0 ${
+              className={`${compactList ? "w-7 h-7" : "w-8 h-8"} rounded-full flex items-center justify-center text-current opacity-80 shrink-0 ${
                 isEffectiveBtnLight ? "bg-black/8" : "bg-white/10"
               }`}
             >
-              {renderLinkIcon(thumbnailUrl, url, "w-4 h-4")}
+              {isHub ? (
+                <Layers className="w-4 h-4" />
+              ) : (
+                renderLinkIcon(thumbnailUrl, url, "w-4 h-4")
+              )}
             </div>
           )}
-          <span className="text-sm md:text-base font-medium truncate">
-            {title}
-          </span>
+          <div className="min-w-0">
+            <span className={`${compactList ? "text-xs sm:text-sm" : "text-sm md:text-base"} font-medium truncate block`}>
+              {title}
+            </span>
+            {isHub && !compactList && hubConfig?.eyebrow && (
+              <span className="text-[11px] font-mono opacity-65 truncate block">
+                {hubConfig.eyebrow}
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          {isHub && (
+            <span
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider shrink-0 ${
+                isEffectiveBtnLight
+                  ? "bg-emerald-600/15 border border-emerald-600/30 text-emerald-900"
+                  : "bg-emerald-400/15 border border-emerald-400/30 text-emerald-300"
+              }`}
+            >
+              <Layers className="w-2.5 h-2.5" />
+              <span>HUB</span>
+            </span>
+          )}
+          {hasSmartRouting && !compactList && (
+            <span
+              className={`hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold shrink-0 ${
+                isEffectiveBtnLight
+                  ? "bg-sky-600/15 border border-sky-600/30 text-sky-900"
+                  : "bg-sky-400/15 border border-sky-400/30 text-sky-200"
+              }`}
+              title="Adaptive Smart Routing"
+            >
+              <GitBranch className="w-2.5 h-2.5" />
+              <span>Smart</span>
+            </span>
+          )}
           {isFeatured && (
             <span
               className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider shrink-0 ${

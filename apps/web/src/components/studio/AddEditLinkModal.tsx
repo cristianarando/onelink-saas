@@ -20,10 +20,19 @@ import {
   Loader2,
   Tags,
   Code2,
+  Layers,
+  GitBranch,
+  LayoutGrid,
 } from "lucide-react";
 import { StudioLinkItem } from "./LinkCard";
 import { AVAILABLE_LINK_ICONS } from "./IconHelper";
-import { isValidWebUrl } from "@repo/shared";
+import { HubConfigEditor } from "./HubConfigEditor";
+import { SmartRoutingEditor } from "./SmartRoutingEditor";
+import {
+  isValidWebUrl,
+  type HubConfig,
+  type SmartRoutingRule,
+} from "@repo/shared";
 import { apiExtractUrlMetadata } from "@/lib/api-client";
 import { parseEmbedDisplayMode, parseEmbedUrl } from "@/lib/embed-parser";
 
@@ -32,7 +41,7 @@ export interface AddEditLinkModalProps {
   onClose: () => void;
   onSave: (data: Omit<StudioLinkItem, "position" | "clicks" | "id"> & { id?: string }) => Promise<void> | void;
   initialItem?: StudioLinkItem | null;
-  defaultType?: "LINK" | "HEADER" | "DIVIDER" | "DONATION" | "NOTE" | "EMBED";
+  defaultType?: "LINK" | "HEADER" | "DIVIDER" | "DONATION" | "NOTE" | "EMBED" | "HUB";
   userPlanCode?: string;
 }
 
@@ -48,7 +57,7 @@ interface FormInnerProps {
   onClose: () => void;
   onSave: (data: Omit<StudioLinkItem, "position" | "clicks" | "id"> & { id?: string }) => Promise<void> | void;
   initialItem?: StudioLinkItem | null;
-  defaultType: "LINK" | "HEADER" | "DIVIDER" | "DONATION" | "NOTE" | "EMBED";
+  defaultType: "LINK" | "HEADER" | "DIVIDER" | "DONATION" | "NOTE" | "EMBED" | "HUB";
   userPlanCode: string;
 }
 
@@ -134,13 +143,52 @@ function AddEditLinkForm({
   const isFreeTier = !userPlanCode || userPlanCode === "FREE";
   const isEnterpriseTier = userPlanCode === "ENTERPRISE";
 
-  const [type, setType] = useState<"LINK" | "HEADER" | "DIVIDER" | "DONATION" | "NOTE" | "EMBED">(
+  const [type, setType] = useState<"LINK" | "HEADER" | "DIVIDER" | "DONATION" | "NOTE" | "EMBED" | "HUB">(
     initialItem?.type ?? defaultType
   );
   const [title, setTitle] = useState(
-    initialItem?.title ?? (defaultType === "DONATION" ? "Buy Me a Coffee ☕" : defaultType === "NOTE" ? "Important Note 📝" : "")
+    initialItem?.title ??
+      (defaultType === "DONATION"
+        ? "Buy Me a Coffee ☕"
+        : defaultType === "NOTE"
+          ? "Important Note 📝"
+          : defaultType === "HUB"
+            ? "Resource Hub"
+            : "")
   );
-  const [url, setUrl] = useState(initialItem?.type === "NOTE" ? "" : (initialItem?.url ?? ""));
+  const [url, setUrl] = useState(
+    initialItem?.type === "NOTE"
+      ? ""
+      : initialItem?.url === "#"
+        ? ""
+        : (initialItem?.url ?? "")
+  );
+  const [category, setCategory] = useState(initialItem?.category ?? "");
+  const [tagsInput, setTagsInput] = useState(() =>
+    Array.isArray(initialItem?.tags) ? initialItem.tags.join(", ") : ""
+  );
+  const [colSpan, setColSpan] = useState<1 | 2>(initialItem?.colSpan === 2 ? 2 : 1);
+  const [hubSlug, setHubSlug] = useState(initialItem?.hubSlug ?? "");
+  const [hubConfig, setHubConfig] = useState<HubConfig>(
+    () =>
+      initialItem?.hubConfig ?? {
+        subLinks: [],
+        gallery: [],
+      }
+  );
+  const [routingRules, setRoutingRules] = useState<SmartRoutingRule[]>(() =>
+    Array.isArray(initialItem?.routingRules) ? initialItem.routingRules : []
+  );
+  const [showOrganization, setShowOrganization] = useState(
+    Boolean(
+      initialItem?.category ||
+        (initialItem?.tags && initialItem.tags.length > 0) ||
+        initialItem?.colSpan === 2
+    )
+  );
+  const [showSmartRouting, setShowSmartRouting] = useState(
+    Boolean(initialItem?.routingRules && initialItem.routingRules.length > 0)
+  );
   const [noteContent, setNoteContent] = useState(
     initialItem?.content ?? (initialItem?.type === "NOTE" && initialItem.url !== "#" ? initialItem.url : "")
   );
@@ -272,6 +320,48 @@ function AddEditLinkForm({
       }
     }
 
+    if (type === "HUB") {
+      if (!isEnterpriseTier) {
+        setError("Publishing HUB Micro-Landings requires Enterprise Studio ($5/mo).");
+        return;
+      }
+      if (url.trim() && !isValidWebUrl(url)) {
+        setError("Optional HUB primary destination URL must be a valid https:// or http:// link.");
+        return;
+      }
+      const cleanCover = hubConfig.coverImageUrl?.trim() || "";
+      if (cleanCover && !isValidWebUrl(cleanCover)) {
+        setError("HUB cover image URL must be a valid https:// or http:// URL.");
+        return;
+      }
+      const cleanYt = hubConfig.youtubeUrl?.trim() || "";
+      if (cleanYt && !isValidWebUrl(cleanYt)) {
+        setError("HUB YouTube URL must be a valid https:// URL.");
+        return;
+      }
+      for (const sub of hubConfig.subLinks || []) {
+        if (!sub.label?.trim() || !isValidWebUrl(sub.url)) {
+          setError("Every HUB sub-link must have a label and a valid https:// or http:// URL.");
+          return;
+        }
+      }
+      for (const img of hubConfig.gallery || []) {
+        if (!isValidWebUrl(img.imageUrl)) {
+          setError("Every HUB gallery image must have a valid https:// or http:// URL.");
+          return;
+        }
+      }
+    }
+
+    if (type === "LINK" && routingRules.length > 0) {
+      for (const rule of routingRules) {
+        if (!rule.label?.trim() || !isValidWebUrl(rule.destinationUrl)) {
+          setError("Every Smart Routing rule requires a label and a valid destination URL.");
+          return;
+        }
+      }
+    }
+
     const hasExistingPin = Boolean(initialItem?.isPasswordProtected);
     if (isPasswordProtected && isEnterpriseTier && !password.trim() && !hasExistingPin) {
       setError("Please specify an access PIN or password for protected content.");
@@ -280,9 +370,85 @@ function AddEditLinkForm({
 
     const trimmedUrl = url.trim();
     const formattedUrl =
-      trimmedUrl.startsWith("http://") || trimmedUrl.startsWith("https://")
+      trimmedUrl &&
+      (trimmedUrl.startsWith("http://") || trimmedUrl.startsWith("https://")
         ? trimmedUrl
-        : `https://${trimmedUrl}`;
+        : `https://${trimmedUrl}`);
+
+    const parsedTags = tagsInput
+      .split(",")
+      .map((t) => t.trim().replace(/^#/, "").toLowerCase())
+      .filter(Boolean)
+      .slice(0, 8);
+
+    const normalizedHubSlug = hubSlug
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+
+    const normalizedSubLinks = (hubConfig.subLinks || []).map((sub) => {
+      const subUrl = sub.url.trim();
+      return {
+        ...sub,
+        label: sub.label.trim(),
+        sublabel: sub.sublabel?.trim() || null,
+        url:
+          subUrl.startsWith("http://") || subUrl.startsWith("https://")
+            ? subUrl
+            : `https://${subUrl}`,
+      };
+    });
+
+    const normalizedGallery = (hubConfig.gallery || []).map((img) => {
+      const imgUrl = img.imageUrl.trim();
+      return {
+        ...img,
+        imageUrl:
+          imgUrl.startsWith("http://") || imgUrl.startsWith("https://")
+            ? imgUrl
+            : `https://${imgUrl}`,
+        caption: img.caption?.trim() || null,
+      };
+    });
+
+    const withProto = (raw?: string | null): string | null => {
+      const cleaned = raw?.trim() || "";
+      if (!cleaned) return null;
+      return cleaned.startsWith("http://") || cleaned.startsWith("https://")
+        ? cleaned
+        : `https://${cleaned}`;
+    };
+
+    const sanitizedHubConfig: HubConfig = {
+      eyebrow: hubConfig.eyebrow?.trim() || null,
+      summary: hubConfig.summary?.trim() || null,
+      coverImageUrl: withProto(hubConfig.coverImageUrl),
+      heroArtwork: hubConfig.heroArtwork || null,
+      codeTitle: hubConfig.codeTitle?.trim() || null,
+      codeLanguage: hubConfig.codeLanguage?.trim() || null,
+      codeText: hubConfig.codeText || null,
+      youtubeUrl: withProto(hubConfig.youtubeUrl),
+      subLinks: normalizedSubLinks,
+      gallery: normalizedGallery,
+    };
+
+    const normalizedRoutingRules =
+      type === "LINK" && routingRules.length > 0
+        ? routingRules.map((rule) => {
+            const dest = rule.destinationUrl.trim();
+            return {
+              ...rule,
+              label: rule.label?.trim() || null,
+              destinationUrl:
+                dest.startsWith("http://") || dest.startsWith("https://")
+                  ? dest
+                  : `https://${dest}`,
+            };
+          })
+        : initialItem
+          ? []
+          : undefined;
 
     const computedThumbnailUrl =
       selectedIcon === "auto"
@@ -294,13 +460,27 @@ function AddEditLinkForm({
       await onSave({
         id: initialItem?.id,
         title: type === "DIVIDER" ? "Divider" : title.trim(),
-        url: type === "LINK" || type === "DONATION" || type === "EMBED" ? formattedUrl : "#",
+        url:
+          type === "LINK" || type === "DONATION" || type === "EMBED"
+            ? formattedUrl
+            : type === "HUB"
+              ? formattedUrl || ""
+              : "#",
         content: type === "NOTE" ? noteContent.trim() : type === "EMBED" ? embedDisplayMode : undefined,
         type,
         isActive,
-        isFeatured: type === "LINK" || type === "DONATION" || type === "EMBED" ? isFeatured : false,
+        isFeatured:
+          type === "LINK" || type === "DONATION" || type === "EMBED" || type === "HUB"
+            ? isFeatured
+            : false,
         thumbnailUrl: computedThumbnailUrl,
         badge: badge.trim() || undefined,
+        category: type !== "HEADER" && type !== "DIVIDER" ? category.trim() || null : null,
+        tags: type !== "HEADER" && type !== "DIVIDER" ? parsedTags : [],
+        colSpan: type !== "HEADER" && type !== "DIVIDER" ? colSpan : 1,
+        routingRules: type === "LINK" ? normalizedRoutingRules ?? null : undefined,
+        hubSlug: type === "HUB" ? normalizedHubSlug || null : undefined,
+        hubConfig: type === "HUB" ? sanitizedHubConfig : undefined,
         startsAt: !isFreeTier && startsAt ? new Date(startsAt).toISOString() : null,
         expiresAt: !isFreeTier && expiresAt ? new Date(expiresAt).toISOString() : null,
         isPasswordProtected: isEnterpriseTier ? isPasswordProtected : false,
@@ -420,7 +600,7 @@ function AddEditLinkForm({
             type="button"
             onClick={() => {
               setType("NOTE");
-              if (!title || title === "Buy Me a Coffee ☕") setTitle("Important Note 📝");
+              if (!title || title === "Buy Me a Coffee ☕" || title === "Resource Hub") setTitle("Important Note 📝");
               if (!badge || badge.includes("Coffee")) setBadge("📝 Note");
             }}
             className={`flex items-center justify-center space-x-1.5 py-2.5 rounded-xl border text-xs font-medium transition-all ${
@@ -432,7 +612,41 @@ function AddEditLinkForm({
             <StickyNote className="w-3.5 h-3.5" />
             <span>Note Block</span>
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              setType("HUB");
+              if (!title || title === "Buy Me a Coffee ☕" || title === "Important Note 📝") {
+                setTitle("Resource Hub");
+              }
+            }}
+            className={`col-span-2 sm:col-span-3 flex items-center justify-center space-x-1.5 py-2.5 rounded-xl border text-xs font-medium transition-all ${
+              type === "HUB"
+                ? "bg-emerald-400 text-zinc-950 border-emerald-400 font-semibold shadow"
+                : "bg-zinc-900 border-emerald-500/20 text-emerald-300 hover:text-white hover:bg-emerald-500/15"
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" />
+            <span>HUB Micro-Landing Page</span>
+            {!isEnterpriseTier && (
+              <span className="px-1.5 py-0.5 rounded bg-black/25 text-[9px] font-mono">
+                ENT
+              </span>
+            )}
+          </button>
         </div>
+      )}
+
+      {/* Rich HUB Micro-Landing Configuration Block */}
+      {type === "HUB" && (
+        <HubConfigEditor
+          hubSlug={hubSlug}
+          onChangeHubSlug={setHubSlug}
+          config={hubConfig}
+          onChangeConfig={setHubConfig}
+          isEnterpriseTier={isEnterpriseTier}
+          suggestedTitle={title}
+        />
       )}
 
       {/* Interactive Rich Media Embed Configuration Block */}
@@ -657,6 +871,8 @@ function AddEditLinkForm({
                 ? "Note Title / Announcement Header"
                 : type === "EMBED"
                 ? "Embed Card Title"
+                : type === "HUB"
+                ? "HUB Page Title"
                 : "Link Title"}
             </label>
             <input
@@ -672,6 +888,8 @@ function AddEditLinkForm({
                   ? "e.g. Special Community Note 📝"
                   : type === "EMBED"
                   ? "e.g. Featured Repo / Video"
+                  : type === "HUB"
+                  ? "e.g. Distributed Systems Reading Kit"
                   : "e.g. Free System Design Architecture Guide"
               }
               className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-900 border border-white/10 text-white placeholder-zinc-500 text-sm focus:outline-none focus:border-zinc-400 transition-colors"
@@ -680,7 +898,7 @@ function AddEditLinkForm({
           </div>
         )}
 
-        {(type === "LINK" || type === "DONATION" || type === "EMBED") && (
+        {(type === "LINK" || type === "DONATION" || type === "EMBED" || type === "HUB") && (
           <>
             <div>
               <div className="flex items-center justify-between mb-1.5">
@@ -689,6 +907,8 @@ function AddEditLinkForm({
                     ? "Payment or Tip Link (Stripe, Ko-fi, PayPal, Buymeacoffee)"
                     : type === "EMBED"
                     ? "YouTube, Spotify, or GitHub Repo URL"
+                    : type === "HUB"
+                    ? "Optional Primary CTA URL"
                     : "Destination URL"}
                 </label>
                 <button
@@ -824,6 +1044,121 @@ function AddEditLinkForm({
               />
             </div>
           </>
+        )}
+
+        {/* Category, #Tags & Bento Span */}
+        {type !== "HEADER" && type !== "DIVIDER" && (
+          <div className="pt-2 border-t border-white/5">
+            <button
+              type="button"
+              onClick={() => setShowOrganization((prev) => !prev)}
+              className="w-full py-2 flex items-center justify-between text-xs font-mono text-zinc-400 hover:text-white transition-colors cursor-pointer"
+            >
+              <span className="flex items-center space-x-2">
+                <LayoutGrid className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Category, #Tags &amp; Bento Card Width</span>
+              </span>
+              {showOrganization ? (
+                <ChevronUp className="w-4 h-4" />
+              ) : (
+                <ChevronDown className="w-4 h-4" />
+              )}
+            </button>
+
+            {showOrganization && (
+              <div className="mt-2.5 space-y-3 p-3.5 rounded-xl bg-black/40 border border-white/5 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-mono text-zinc-400 mb-1">
+                      Category Section
+                    </label>
+                    <input
+                      type="text"
+                      value={category}
+                      onChange={(e) => setCategory(e.target.value)}
+                      placeholder="e.g. Engineering, Courses"
+                      maxLength={40}
+                      className="w-full px-3 py-1.5 rounded-lg bg-zinc-900 border border-white/10 text-white text-xs focus:outline-none focus:border-zinc-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-mono text-zinc-400 mb-1">
+                      Tags (comma separated)
+                    </label>
+                    <input
+                      type="text"
+                      value={tagsInput}
+                      onChange={(e) => setTagsInput(e.target.value)}
+                      placeholder="e.g. go, architecture, free"
+                      className="w-full px-3 py-1.5 rounded-lg bg-zinc-900 border border-white/10 text-white text-xs font-mono focus:outline-none focus:border-zinc-400"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-mono text-zinc-400 mb-1.5">
+                    Desktop Bento Grid Span
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setColSpan(1)}
+                      className={`py-1.5 px-3 rounded-lg border text-xs font-mono cursor-pointer transition-all ${
+                        colSpan === 1
+                          ? "bg-white text-zinc-950 border-white font-semibold"
+                          : "bg-zinc-900 border-white/10 text-zinc-300 hover:text-white"
+                      }`}
+                    >
+                      1× Standard Tile
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setColSpan(2)}
+                      className={`py-1.5 px-3 rounded-lg border text-xs font-mono cursor-pointer transition-all ${
+                        colSpan === 2
+                          ? "bg-white text-zinc-950 border-white font-semibold"
+                          : "bg-zinc-900 border-white/10 text-zinc-300 hover:text-white"
+                      }`}
+                    >
+                      2× Wide Bento Tile
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Smart Conditional Routing (LINK only) */}
+        {type === "LINK" && (
+          <div className="pt-2 border-t border-white/5">
+            <button
+              type="button"
+              onClick={() => setShowSmartRouting((prev) => !prev)}
+              className="w-full py-2 flex items-center justify-between text-xs font-mono text-zinc-400 hover:text-white transition-colors cursor-pointer"
+            >
+              <span className="flex items-center space-x-2">
+                <GitBranch className="w-3.5 h-3.5 text-sky-400" />
+                <span>Smart Conditional Routing ({routingRules.length})</span>
+              </span>
+              {showSmartRouting ? (
+                <ChevronUp className="w-4 h-4" />
+              ) : (
+                <ChevronDown className="w-4 h-4" />
+              )}
+            </button>
+
+            {showSmartRouting && (
+              <div className="mt-2.5 p-3.5 rounded-xl bg-black/40 border border-white/5">
+                <SmartRoutingEditor
+                  rules={routingRules}
+                  onChangeRules={setRoutingRules}
+                  fallbackUrl={url}
+                  userPlanCode={userPlanCode}
+                />
+              </div>
+            )}
+          </div>
         )}
 
         {/* Collapsible Advanced Section: Scheduling & Restrictions */}
@@ -985,7 +1320,7 @@ function AddEditLinkForm({
         </div>
 
         {/* Spotlight / Featured Toggle */}
-        {(type === "LINK" || type === "DONATION" || type === "EMBED") && (
+        {(type === "LINK" || type === "DONATION" || type === "EMBED" || type === "HUB") && (
           <div className="flex items-center justify-between pt-2">
             <div>
               <span className="text-xs text-zinc-200 font-medium flex items-center gap-1.5">

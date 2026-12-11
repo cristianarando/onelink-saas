@@ -16,6 +16,7 @@ import {
   Eye,
   Layers,
   Image as ImageIcon,
+  LayoutGrid,
 } from "lucide-react";
 import { ThemePreset, ThemePresetCard } from "@/components/studio/appearance/ThemePresetCard";
 import {
@@ -35,6 +36,7 @@ import {
   type HeroArtworkId,
   type HeroStyle,
   type ParticleEffect,
+  type ProfileLayoutMode,
   type SocialChipsStyle,
   type TitleEffect,
 } from "@repo/shared";
@@ -78,6 +80,7 @@ const SECTION_JUMPS = [
   { id: "section-themes", label: "Themes" },
   { id: "section-atmosphere", label: "Atmosphere" },
   { id: "section-kinetic", label: "Kinetic FX" },
+  { id: "section-layout", label: "Layout" },
   { id: "section-buttons", label: "Buttons" },
   { id: "section-typography", label: "Type" },
 ];
@@ -106,6 +109,18 @@ const SOCIAL_STYLE_OPTIONS: Array<{ id: SocialChipsStyle; label: string; isPro: 
   { id: "DEFAULT", label: "Circular Icons", isPro: false },
   { id: "KINETIC_STATIC", label: "Slant -6° Static", isPro: true },
   { id: "KINETIC_WAVE", label: "Slant -6° Wave", isPro: true },
+];
+
+const LAYOUT_MODE_OPTIONS: Array<{
+  id: ProfileLayoutMode;
+  label: string;
+  description: string;
+  isPro: boolean;
+}> = [
+  { id: "CLASSIC", label: "Classic Column", description: "Centered 480px stack", isPro: false },
+  { id: "BENTO", label: "Desktop Bento", description: "Sticky sidebar + 3-col grid", isPro: true },
+  { id: "GROUPED", label: "Grouped Sections", description: "Organized by category", isPro: true },
+  { id: "LIST", label: "Compact Directory", description: "Minimal dense rows", isPro: true },
 ];
 
 function normalizeHex6(color?: string | null, fallback = "#10b981"): string {
@@ -306,6 +321,8 @@ export default function StudioAppearancePage() {
   const [socialStyle, setSocialStyle] = useState<SocialChipsStyle>("DEFAULT");
   const [scrollAutoActivate, setScrollAutoActivate] = useState<boolean>(false);
   const [stickyMobileBar, setStickyMobileBar] = useState<boolean>(false);
+  const [layoutMode, setLayoutMode] = useState<ProfileLayoutMode>("CLASSIC");
+  const [enablePublicFilters, setEnablePublicFilters] = useState<boolean>(false);
   const [isProOrHigher, setIsProOrHigher] = useState<boolean>(false);
   const [btnRadius, setBtnRadius] = useState<number>(9999);
   const [btnStyle, setBtnStyle] = useState<ButtonSurfaceStyle>("FILLED");
@@ -465,6 +482,9 @@ export default function StudioAppearancePage() {
                     isActive: l.isActive !== false,
                     clicks: Number(l.clickCount || 0),
                     position: typeof l.position === "number" ? l.position : idx,
+                    category: (l.category as string) || null,
+                    colSpan: l.colSpan === 2 ? 2 : 1,
+                    hubSlug: (l.hubSlug as string) || null,
                     startsAt: (l.startsAt as string) || undefined,
                     expiresAt: (l.expiresAt as string) || undefined,
                     isPasswordProtected: Boolean(l.isPasswordProtected),
@@ -530,6 +550,10 @@ export default function StudioAppearancePage() {
             );
             setScrollAutoActivate(Boolean(activeThemeData.scrollAutoActivate));
             setStickyMobileBar(Boolean(activeThemeData.stickyMobileBar));
+            setLayoutMode(
+              ((activeThemeData.layoutMode as ProfileLayoutMode) || "CLASSIC")
+            );
+            setEnablePublicFilters(Boolean(activeThemeData.enablePublicFilters));
             setBtnRadius(typeof activeThemeData.btnRadius === "number" ? activeThemeData.btnRadius : 9999);
             setBtnStyle((activeThemeData.btnStyle || "FILLED") as ButtonSurfaceStyle);
             setBtnColor(activeThemeData.btnColor || "#18181b");
@@ -581,6 +605,8 @@ export default function StudioAppearancePage() {
             if (p.socialStyle) setSocialStyle(p.socialStyle);
             if (typeof p.scrollAutoActivate === "boolean") setScrollAutoActivate(p.scrollAutoActivate);
             if (typeof p.stickyMobileBar === "boolean") setStickyMobileBar(p.stickyMobileBar);
+            if (p.layoutMode) setLayoutMode(p.layoutMode);
+            if (typeof p.enablePublicFilters === "boolean") setEnablePublicFilters(p.enablePublicFilters);
             if (typeof p.btnRadius === "number") setBtnRadius(p.btnRadius);
             if (p.btnStyle) setBtnStyle(p.btnStyle);
             if (p.btnColor) setBtnColor(p.btnColor);
@@ -726,6 +752,8 @@ export default function StudioAppearancePage() {
       socialStyle,
       scrollAutoActivate,
       stickyMobileBar,
+      layoutMode,
+      enablePublicFilters,
       btnRadius,
       btnStyle,
       btnColor,
@@ -791,6 +819,8 @@ export default function StudioAppearancePage() {
         socialStyle,
         scrollAutoActivate,
         stickyMobileBar,
+        layoutMode,
+        enablePublicFilters,
         btnStyle,
         btnColor,
         btnTextColor,
@@ -1834,6 +1864,102 @@ export default function StudioAppearancePage() {
           </div>
         </section>
 
+        {/* SECTION 2.7: PAGE LAYOUT & PUBLIC FILTERS */}
+        <section
+          id="section-layout"
+          className="scroll-mt-24 tactile-card p-5 rounded-2xl border border-white/10 bg-zinc-900/60 backdrop-blur-md space-y-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+                <LayoutGrid className="w-4 h-4 text-emerald-400" />
+                <span>Desktop Layout &amp; Public Filters</span>
+              </h2>
+              <p className="text-xs text-zinc-400 mt-0.5">
+                Choose how your creator page adapts on desktop and enable live visitor filtering
+              </p>
+            </div>
+            {!isProOrHigher && (
+              <span className="px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-300 text-[10px] font-mono font-semibold">
+                PRO+ Layouts
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {LAYOUT_MODE_OPTIONS.map((opt) => {
+              const active = layoutMode === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setLayoutMode(opt.id)}
+                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                    active
+                      ? "bg-white text-zinc-950 border-white shadow-md"
+                      : "bg-zinc-950/70 border-white/10 text-zinc-200 hover:border-zinc-500"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold">{opt.label}</span>
+                    {opt.isPro && !isProOrHigher && (
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold ${
+                          active
+                            ? "bg-zinc-900 text-amber-300"
+                            : "bg-amber-400/15 text-amber-300 border border-amber-400/30"
+                        }`}
+                      >
+                        PRO
+                      </span>
+                    )}
+                  </div>
+                  <p
+                    className={`text-[11px] mt-1 ${
+                      active ? "text-zinc-700" : "text-zinc-400"
+                    }`}
+                  >
+                    {opt.description}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setEnablePublicFilters((prev) => !prev)}
+            className={`w-full rounded-xl p-3 border text-left flex items-center justify-between gap-3 transition-all cursor-pointer ${
+              enablePublicFilters
+                ? "bg-zinc-800 border-white/50 text-white"
+                : "bg-zinc-950/60 border-white/10 text-zinc-300 hover:border-zinc-500"
+            }`}
+          >
+            <div>
+              <p className="text-xs font-semibold flex items-center gap-1.5">
+                <span>Visitor Search, Category &amp; HUB Filters</span>
+                {!isProOrHigher && (
+                  <span className="px-1.5 py-0.5 rounded bg-amber-400/15 border border-amber-400/30 text-amber-300 text-[8px] font-mono">
+                    PRO
+                  </span>
+                )}
+              </p>
+              <p className="text-[10px] text-zinc-400 mt-0.5">
+                Display a live search bar, topic pills, and HUB format toggle above your public links
+              </p>
+            </div>
+            <span
+              className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
+                enablePublicFilters
+                  ? "bg-emerald-500 text-zinc-950"
+                  : "bg-zinc-800 text-zinc-400"
+              }`}
+            >
+              {enablePublicFilters ? "ON" : "OFF"}
+            </span>
+          </button>
+        </section>
+
         {/* SECTION 3: BUTTON GEOMETRY & STYLES */}
         <ButtonGeometrySelector
           btnRadius={btnRadius}
@@ -1894,6 +2020,8 @@ export default function StudioAppearancePage() {
           socialStyle,
           scrollAutoActivate,
           stickyMobileBar,
+          layoutMode,
+          enablePublicFilters,
           btnRadius,
           btnStyle,
           btnColor,

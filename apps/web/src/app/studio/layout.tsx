@@ -19,6 +19,7 @@ import {
   User,
   Settings,
   QrCode,
+  Search,
 } from "lucide-react";
 import {
   fetchCurrentUser,
@@ -33,6 +34,7 @@ import {
 } from "@/lib/api-client";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { QrCodeModal } from "@/components/studio/QrCodeModal";
+import { CommandPalette } from "@/components/studio/CommandPalette";
 
 interface StudioLayoutProps {
   children: React.ReactNode;
@@ -59,6 +61,18 @@ export default function StudioLayout({ children }: StudioLayoutProps) {
   const [leaveTarget, setLeaveTarget] = useState<WorkspaceCollaboration | null>(null);
   const [layoutError, setLayoutError] = useState<string | null>(null);
   const [isQrStudioOpen, setIsQrStudioOpen] = useState(false);
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+
+  useEffect(() => {
+    const onGlobalKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setIsCommandPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onGlobalKeyDown);
+    return () => window.removeEventListener("keydown", onGlobalKeyDown);
+  }, []);
 
   const [profileAvatarOverride, setProfileAvatarOverride] = useState<string | null>(null);
 
@@ -534,6 +548,18 @@ export default function StudioLayout({ children }: StudioLayoutProps) {
             </span>
           </Link>
 
+          {/* Command Palette Trigger */}
+          <button
+            type="button"
+            onClick={() => setIsCommandPaletteOpen(true)}
+            className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-zinc-300 hover:text-white bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-xs transition-all cursor-pointer"
+            title="Open Command Palette (Ctrl/Cmd + K)"
+            aria-label="Open Command Palette"
+          >
+            <Search className="w-3.5 h-3.5" />
+            <kbd className="text-[10px] font-mono text-zinc-400">⌘K</kbd>
+          </button>
+
           {/* Share & QR Action Cluster */}
           <button
             type="button"
@@ -666,6 +692,15 @@ export default function StudioLayout({ children }: StudioLayoutProps) {
         onClose={() => setIsQrStudioOpen(false)}
         profileUrl={profileUrl}
         username={username}
+      />
+
+      <CommandPalette
+        isOpen={isCommandPaletteOpen}
+        onClose={() => setIsCommandPaletteOpen(false)}
+        username={username}
+        isAdmin={isAdmin}
+        onCopyProfileUrl={() => void handleCopyLink()}
+        onOpenQrStudio={() => setIsQrStudioOpen(true)}
       />
     </div>
   );

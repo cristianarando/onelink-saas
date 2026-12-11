@@ -1,9 +1,13 @@
 import type {
   BgPattern,
+  BulkLinkActionInput,
   CardSurfaceStyle,
   HeroArtworkId,
   HeroStyle,
+  HubConfig,
   ParticleEffect,
+  ProfileLayoutMode,
+  SmartRoutingRule,
   SocialChipsStyle,
   TitleEffect,
 } from "@repo/shared";
@@ -201,6 +205,8 @@ export interface ApiThemeData {
   socialStyle?: SocialChipsStyle | string;
   scrollAutoActivate?: boolean;
   stickyMobileBar?: boolean;
+  layoutMode?: ProfileLayoutMode | string;
+  enablePublicFilters?: boolean;
   btnStyle: "FILLED" | "OUTLINE" | "SHADOW" | "ROUNDED" | "GLASS";
   btnColor: string;
   btnTextColor: string;
@@ -215,7 +221,7 @@ export interface ApiLinkRecord {
   title: string;
   url?: string | null;
   content?: string | null;
-  type: "LINK" | "HEADER" | "DIVIDER" | "DONATION" | "NOTE" | "EMBED";
+  type: "LINK" | "HEADER" | "DIVIDER" | "DONATION" | "NOTE" | "EMBED" | "HUB";
   position: number;
   thumbnailUrl?: string | null;
   badge?: string | null;
@@ -226,6 +232,17 @@ export interface ApiLinkRecord {
   expiresAt?: string | null;
   isPasswordProtected?: boolean;
   isAgeRestricted?: boolean;
+  category?: string | null;
+  tags?: string[];
+  colSpan?: number | null;
+  routingRules?: SmartRoutingRule[] | null;
+  hasSmartRouting?: boolean;
+  hubSlug?: string | null;
+  hubConfig?: HubConfig | null;
+  healthStatus?: string | null;
+  healthStatusCode?: number | null;
+  healthLatencyMs?: number | null;
+  healthCheckedAt?: string | null;
   [key: string]: unknown;
 }
 
@@ -277,9 +294,9 @@ export async function apiCreateLink(
   profileId: string,
   link: {
     title: string;
-    url: string;
+    url?: string | null;
     content?: string | null;
-    type?: "LINK" | "HEADER" | "DIVIDER" | "DONATION" | "NOTE" | "EMBED";
+    type?: "LINK" | "HEADER" | "DIVIDER" | "DONATION" | "NOTE" | "EMBED" | "HUB";
     badge?: string | null;
     isFeatured?: boolean;
     thumbnailUrl?: string | null;
@@ -288,6 +305,12 @@ export async function apiCreateLink(
     isPasswordProtected?: boolean;
     password?: string | null;
     isAgeRestricted?: boolean;
+    category?: string | null;
+    tags?: string[];
+    colSpan?: number | null;
+    routingRules?: SmartRoutingRule[] | null;
+    hubSlug?: string | null;
+    hubConfig?: HubConfig | null;
   }
 ): Promise<ApiLinkRecord> {
   if (!profileId || !profileId.trim()) {
@@ -308,11 +331,11 @@ export async function apiUpdateLink(
   profileId: string,
   updates: {
     title?: string;
-    url?: string;
+    url?: string | null;
     content?: string | null;
     isActive?: boolean;
     isFeatured?: boolean;
-    type?: "LINK" | "HEADER" | "DIVIDER" | "DONATION" | "NOTE" | "EMBED";
+    type?: "LINK" | "HEADER" | "DIVIDER" | "DONATION" | "NOTE" | "EMBED" | "HUB";
     badge?: string | null;
     thumbnailUrl?: string | null;
     startsAt?: string | null;
@@ -320,6 +343,12 @@ export async function apiUpdateLink(
     isPasswordProtected?: boolean;
     password?: string | null;
     isAgeRestricted?: boolean;
+    category?: string | null;
+    tags?: string[];
+    colSpan?: number | null;
+    routingRules?: SmartRoutingRule[] | null;
+    hubSlug?: string | null;
+    hubConfig?: HubConfig | null;
   }
 ): Promise<ApiLinkRecord> {
   if (!profileId || !profileId.trim()) {
@@ -416,6 +445,8 @@ export async function apiSaveCustomTheme(
     socialStyle?: SocialChipsStyle;
     scrollAutoActivate?: boolean;
     stickyMobileBar?: boolean;
+    layoutMode?: ProfileLayoutMode;
+    enablePublicFilters?: boolean;
     btnStyle: "FILLED" | "OUTLINE" | "SHADOW" | "ROUNDED" | "GLASS";
     btnColor: string;
     btnTextColor: string;
@@ -532,6 +563,19 @@ export interface AnalyticsData {
     count: number;
     percentage: number;
   }>;
+  heatmap90d?: Array<{
+    date: string;
+    views: number;
+    clicks: number;
+    total: number;
+  }>;
+  hourlyDistribution?: Array<{
+    hour: number;
+    views: number;
+    clicks: number;
+    total: number;
+  }>;
+  heatmapUnlocked?: boolean;
 }
 
 export interface ImportProfileSnapshotPayload {
@@ -1331,5 +1375,98 @@ export async function apiReorderSocialLinks(
     `/api/profiles/${profileId}/social-links/reorder`,
     { method: "PUT", body: { items } },
     "Failed to reorder social links"
+  );
+}
+
+export interface BulkLinkActionResult {
+  success: boolean;
+  action: BulkLinkActionInput["action"];
+  affectedCount: number;
+}
+
+/**
+ * Bulk activate, pause, or delete multiple links on a profile
+ */
+export async function apiBulkLinkAction(
+  profileId: string,
+  linkIds: string[],
+  action: BulkLinkActionInput["action"]
+): Promise<BulkLinkActionResult> {
+  if (!profileId || !profileId.trim()) {
+    throw new Error("Profile ID is required for bulk link action.");
+  }
+  return apiFetchJson<BulkLinkActionResult>(
+    `/api/links/profile/${profileId}/bulk`,
+    { method: "POST", body: { linkIds, action } },
+    "Failed to run bulk link action."
+  );
+}
+
+export interface LinkHealthCheckItem {
+  id: string;
+  status: "healthy" | "redirect" | "broken" | "timeout";
+  statusCode: number | null;
+  latencyMs: number;
+}
+
+export interface LinkHealthCheckResult {
+  checkedCount: number;
+  results: LinkHealthCheckItem[];
+}
+
+/**
+ * Probe active destination links for HTTP health, redirects, and latency
+ */
+export async function apiRunLinkHealthCheck(
+  profileId: string,
+  linkIds?: string[]
+): Promise<LinkHealthCheckResult> {
+  if (!profileId || !profileId.trim()) {
+    throw new Error("Profile ID is required to scan link health.");
+  }
+  return apiFetchJson<LinkHealthCheckResult>(
+    `/api/links/profile/${profileId}/health-check`,
+    {
+      method: "POST",
+      body: linkIds && linkIds.length > 0 ? { linkIds } : {},
+    },
+    "Failed to scan link health."
+  );
+}
+
+export interface PublicHubResponse {
+  profile: {
+    id: string;
+    username: string;
+    title: string | null;
+    bio: string | null;
+    avatarUrl: string | null;
+    theme: ApiThemeData | null;
+    customTheme: ApiThemeData | null;
+    socialLinks: Array<{
+      id: string;
+      platform: string;
+      url: string;
+      position: number;
+    }>;
+    removeBranding?: boolean;
+    planCode?: string;
+  };
+  hub: ApiLinkRecord;
+}
+
+/**
+ * Fetch a published creator HUB micro-landing page
+ */
+export async function apiFetchPublicHub(
+  username: string,
+  hubSlug: string
+): Promise<PublicHubResponse | null> {
+  const cleanUser = encodeURIComponent(username.replace(/^@/, "").toLowerCase());
+  const cleanSlug = encodeURIComponent(hubSlug.toLowerCase());
+  return apiFetchOptional<PublicHubResponse | null>(
+    `/api/profiles/${cleanUser}/hub/${cleanSlug}`,
+    null,
+    { auth: false }
   );
 }

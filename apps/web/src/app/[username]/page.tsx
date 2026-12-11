@@ -3,7 +3,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { SocialIcon } from "@/components/profile/SocialIcon";
-import { LinkPill } from "@/components/profile/LinkPill";
+import {
+  BentoProfileGrid,
+  type PublicProfileLinkItem,
+} from "@/components/profile/BentoProfileGrid";
+import type { HubConfig } from "@repo/shared";
 import { ShareButton } from "@/components/profile/ShareButton";
 import { ProfileHeaderActions } from "@/components/profile/ProfileHeaderActions";
 import { PageViewTracker } from "@/components/profile/PageViewTracker";
@@ -58,6 +62,8 @@ interface ProfileData {
     socialStyle?: string;
     scrollAutoActivate?: boolean;
     stickyMobileBar?: boolean;
+    layoutMode?: string;
+    enablePublicFilters?: boolean;
     btnStyle: "FILLED" | "OUTLINE" | "SHADOW" | "ROUNDED" | "GLASS";
     btnColor: string;
     btnTextColor: string;
@@ -70,7 +76,7 @@ interface ProfileData {
     title: string;
     url: string | null;
     content?: string | null;
-    type: "LINK" | "HEADER" | "DIVIDER" | "DONATION" | "NOTE" | "EMBED";
+    type: "LINK" | "HEADER" | "DIVIDER" | "DONATION" | "NOTE" | "EMBED" | "HUB";
     position: number;
     thumbnailUrl: string | null;
     badge?: string | null;
@@ -78,6 +84,12 @@ interface ProfileData {
     expiresAt?: string | null;
     isPasswordProtected?: boolean;
     isAgeRestricted?: boolean;
+    category?: string | null;
+    tags?: string[];
+    colSpan?: number | null;
+    hubSlug?: string | null;
+    hubConfig?: HubConfig | null;
+    hasSmartRouting?: boolean;
   }>;
   socialLinks: Array<{
     id: string;
@@ -381,6 +393,8 @@ async function ProfileContent({
     socialStyle: profile.customTheme?.socialStyle,
     scrollAutoActivate: profile.customTheme?.scrollAutoActivate,
     stickyMobileBar: profile.customTheme?.stickyMobileBar,
+    layoutMode: profile.customTheme?.layoutMode,
+    enablePublicFilters: profile.customTheme?.enablePublicFilters,
     textColor: activeTheme?.textColor,
     btnStyle: activeTheme?.btnStyle,
     btnColor: activeTheme?.btnColor,
@@ -397,6 +411,17 @@ async function ProfileContent({
   const btnTextColor = surface.btnTextColor;
   const btnRadius = surface.btnRadius;
   const isPageLight = surface.isPageLight;
+  const isBentoLayout = surface.layoutMode === "BENTO";
+  const isGroupedLayout = surface.layoutMode === "GROUPED";
+  const isListLayout = surface.layoutMode === "LIST";
+
+  const containerMaxWidthClass = isBentoLayout
+    ? "max-w-6xl"
+    : isGroupedLayout
+      ? "max-w-3xl"
+      : isListLayout
+        ? "max-w-xl"
+        : "max-w-120";
 
   const bgLayers = getSubstrateBackgroundLayers({
     bgType: activeTheme?.bgType,
@@ -468,7 +493,7 @@ async function ProfileContent({
             : "bg-black/20 border-b border-white/5"
         }`}
       >
-        <div className="flex justify-between items-center w-full max-w-120 mx-auto px-4 py-3">
+        <div className={`flex justify-between items-center w-full ${containerMaxWidthClass} mx-auto px-4 py-3`}>
           <ShareButton
             title={profile.title || undefined}
             username={cleanUsername}
@@ -493,11 +518,24 @@ async function ProfileContent({
       </header>
 
       {/* Main Content Column */}
-      <main className="w-full max-w-120 mx-auto px-4 flex-1 flex flex-col items-center relative z-10 pt-8 pb-12">
+      <main
+        className={`w-full ${containerMaxWidthClass} mx-auto px-4 flex-1 relative z-10 pt-8 pb-12 ${
+          isBentoLayout
+            ? "flex flex-col lg:flex-row lg:items-start gap-8"
+            : "flex flex-col items-center"
+        }`}
+      >
         {/* Creator Identity Header */}
         <div
           id="ol-profile-hero"
-          className="flex flex-col items-center text-center w-full mb-8"
+          className={`flex flex-col items-center text-center ${
+            isBentoLayout
+              ? "w-full lg:w-85 lg:shrink-0 lg:sticky lg:top-20 lg:rounded-3xl lg:p-6 lg:border lg:backdrop-blur-md overflow-hidden " +
+                (isPageLight
+                  ? "lg:bg-white/75 lg:border-black/10"
+                  : "lg:bg-black/35 lg:border-white/10")
+              : "w-full mb-8"
+          }`}
         >
           {surface.heroStyle === "FULL_BLEED" && (
             <KineticHeroBanner
@@ -605,51 +643,26 @@ async function ProfileContent({
           )}
         </div>
 
-        {/* Links Stack */}
-        <section
-          aria-label="Creator Links"
-          className="w-full flex flex-col gap-3.5 mb-8"
-        >
-          {profile.links && profile.links.length > 0 ? (
-            [...profile.links]
-              .sort((a, b) => a.position - b.position)
-              .map((link, idx) => (
-              <LinkPill
-                key={link.id}
-                id={link.id}
-                title={link.title}
-                url={link.url}
-                content={link.content}
-                type={link.type}
-                thumbnailUrl={link.thumbnailUrl}
-                profileId={profile.id}
-                badge={link.badge}
-                isFeatured={link.isFeatured}
-                expiresAt={link.expiresAt}
-                btnStyle={btnStyle}
-                btnColor={btnColor}
-                btnTextColor={btnTextColor}
-                btnRadius={btnRadius}
-                cardStyle={surface.cardStyle}
-                accentColor={surface.accentColor}
-                scrollAutoActivate={surface.scrollAutoActivate}
-                cardIndex={idx}
-                isPasswordProtected={link.isPasswordProtected}
-                isAgeRestricted={link.isAgeRestricted}
-                pageBgColor={bgValue}
-                pageTextColor={textColor}
-              />
-            ))
-          ) : (
-            <div
-              className={`text-center py-10 text-sm ${
-                isPageLight ? "text-zinc-600" : "text-zinc-500"
-              }`}
-            >
-              No links published yet.
-            </div>
-          )}
-        </section>
+        {/* Links Stack / Desktop Bento Grid / Public Filters */}
+        <div className="w-full flex-1 min-w-0">
+          <BentoProfileGrid
+            profileId={profile.id}
+            username={cleanUsername}
+            links={(profile.links || []) as PublicProfileLinkItem[]}
+            layoutMode={surface.layoutMode}
+            enablePublicFilters={surface.enablePublicFilters}
+            btnStyle={btnStyle}
+            btnColor={btnColor}
+            btnTextColor={btnTextColor}
+            btnRadius={btnRadius}
+            cardStyle={surface.cardStyle}
+            accentColor={surface.accentColor}
+            scrollAutoActivate={surface.scrollAutoActivate}
+            bgValue={bgValue}
+            textColor={textColor}
+            isPageLight={isPageLight}
+          />
+        </div>
       </main>
 
       {/* Minimalistic Carbon Footer (Hidden for Pro & Enterprise creators) */}

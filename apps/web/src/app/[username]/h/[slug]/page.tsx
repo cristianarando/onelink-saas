@@ -1,0 +1,79 @@
+import React, { cache } from "react";
+import { notFound } from "next/navigation";
+import type { Metadata } from "next";
+import { getApiBaseUrl } from "@/lib/api-config";
+import type { PublicHubResponse } from "@/lib/api-client";
+import { PageViewTracker } from "@/components/profile/PageViewTracker";
+import { HubMicroLandingView } from "@/components/profile/HubMicroLandingView";
+
+const getPublicHub = cache(
+  async (username: string, slug: string): Promise<PublicHubResponse | null> => {
+    const cleanUser = username.replace(/^%40|^@/, "").toLowerCase().trim();
+    const cleanSlug = decodeURIComponent(slug).toLowerCase().trim();
+    if (!cleanUser || !cleanSlug) return null;
+
+    const apiUrl = getApiBaseUrl();
+    try {
+      const res = await fetch(
+        `${apiUrl}/api/profiles/${encodeURIComponent(cleanUser)}/hub/${encodeURIComponent(cleanSlug)}`,
+        { cache: "no-store" }
+      );
+      if (!res.ok) return null;
+      return (await res.json()) as PublicHubResponse;
+    } catch {
+      return null;
+    }
+  }
+);
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ username: string; slug: string }>;
+}): Promise<Metadata> {
+  const { username, slug } = await params;
+  const data = await getPublicHub(username, slug);
+  if (!data) {
+    return { title: "HUB Not Found | OneLink" };
+  }
+
+  const creatorName = data.profile.title || `@${data.profile.username}`;
+  const description =
+    data.hub.hubConfig?.summary ||
+    data.profile.bio ||
+    `${data.hub.title} by ${creatorName} on OneLink`;
+  const coverImage =
+    data.hub.hubConfig?.coverImageUrl ||
+    (data.hub.thumbnailUrl && !data.hub.thumbnailUrl.startsWith("icon:")
+      ? data.hub.thumbnailUrl
+      : undefined);
+
+  return {
+    title: `${data.hub.title} | ${creatorName}`,
+    description,
+    openGraph: {
+      title: `${data.hub.title} | ${creatorName}`,
+      description,
+      ...(coverImage ? { images: [{ url: coverImage }] } : {}),
+    },
+  };
+}
+
+export default async function PublicHubPage({
+  params,
+}: {
+  params: Promise<{ username: string; slug: string }>;
+}) {
+  const { username, slug } = await params;
+  const data = await getPublicHub(username, slug);
+  if (!data) {
+    notFound();
+  }
+
+  return (
+    <>
+      <PageViewTracker profileId={data.profile.id} />
+      <HubMicroLandingView data={data} />
+    </>
+  );
+}

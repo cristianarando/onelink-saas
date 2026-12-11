@@ -20,6 +20,7 @@ import { MetricsCards } from "@/components/studio/analytics/MetricsCards";
 import { PerformanceChart } from "@/components/studio/analytics/PerformanceChart";
 import { TopLinksTable } from "@/components/studio/analytics/TopLinksTable";
 import { BreakdownCards } from "@/components/studio/analytics/BreakdownCards";
+import { ActivityHeatmap90d } from "@/components/studio/analytics/ActivityHeatmap90d";
 
 export default function StudioAnalyticsPage() {
   const router = useRouter();
@@ -373,6 +374,13 @@ export default function StudioAnalyticsPage() {
             <PerformanceChart data={data.timeSeries} />
           </section>
 
+          {/* Section 2.5: 90-Day Engagement Heatmap & 24h UTC Peaks */}
+          <ActivityHeatmap90d
+            heatmap90d={data.heatmap90d}
+            hourlyDistribution={data.hourlyDistribution}
+            heatmapUnlocked={data.heatmapUnlocked ?? planCode !== "FREE"}
+          />
+
           {/* Section 3: Top Performing Outbound Links */}
           <section aria-label="Top Performing Links">
             <TopLinksTable
@@ -431,6 +439,24 @@ function generateZeroData(days: number): AnalyticsData {
     points.push({ date: dateStr, views: 0, clicks: 0 });
   }
 
+  const heatmap90d = [];
+  for (let i = 89; i >= 0; i--) {
+    const d = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
+    heatmap90d.push({
+      date: d.toISOString().split("T")[0],
+      views: 0,
+      clicks: 0,
+      total: 0,
+    });
+  }
+
+  const hourlyDistribution = Array.from({ length: 24 }, (_, hour) => ({
+    hour,
+    views: 0,
+    clicks: 0,
+    total: 0,
+  }));
+
   return {
     period: {
       days,
@@ -450,5 +476,8 @@ function generateZeroData(days: number): AnalyticsData {
     trafficSources: [],
     deviceBreakdown: [],
     osBreakdown: [],
+    heatmap90d,
+    hourlyDistribution,
+    heatmapUnlocked: false,
   };
 }

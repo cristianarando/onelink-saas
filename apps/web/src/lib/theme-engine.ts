@@ -29,6 +29,8 @@ export interface SurfaceThemeInput {
   socialStyle?: string | null;
   scrollAutoActivate?: boolean | null;
   stickyMobileBar?: boolean | null;
+  layoutMode?: string | null;
+  enablePublicFilters?: boolean | null;
   btnStyle?: string | null;
   btnColor?: string | null;
   btnTextColor?: string | null;
@@ -52,6 +54,8 @@ export interface ResolvedSurfaceTheme {
   socialStyle: string;
   scrollAutoActivate: boolean;
   stickyMobileBar: boolean;
+  layoutMode: string;
+  enablePublicFilters: boolean;
   isImage: boolean;
   isGradient: boolean;
   isPageLight: boolean;
@@ -203,6 +207,11 @@ export function resolveSurfaceTheme(
   const socialStyle = (theme?.socialStyle || "DEFAULT").toUpperCase();
   const scrollAutoActivate = Boolean(theme?.scrollAutoActivate);
   const stickyMobileBar = Boolean(theme?.stickyMobileBar);
+  const rawLayout = (theme?.layoutMode || "CLASSIC").toUpperCase();
+  const layoutMode = ["CLASSIC", "BENTO", "GROUPED", "LIST"].includes(rawLayout)
+    ? rawLayout
+    : "CLASSIC";
+  const enablePublicFilters = Boolean(theme?.enablePublicFilters);
 
   const isEffectiveBtnLight =
     cardStyle === "MINIMAL" || cardStyle === "GLASS"
@@ -228,6 +237,8 @@ export function resolveSurfaceTheme(
     socialStyle,
     scrollAutoActivate,
     stickyMobileBar,
+    layoutMode,
+    enablePublicFilters,
     isImage,
     isGradient,
     isPageLight,

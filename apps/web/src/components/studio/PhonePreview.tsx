@@ -16,6 +16,8 @@ import {
   Check,
   Sparkles,
   Clock,
+  Layers,
+  Search,
 } from "lucide-react";
 import { StudioLinkItem } from "./LinkCard";
 import { renderLinkIcon } from "./IconHelper";
@@ -52,6 +54,8 @@ export interface PhonePreviewTheme {
   socialStyle?: string | null;
   scrollAutoActivate?: boolean | null;
   stickyMobileBar?: boolean | null;
+  layoutMode?: string | null;
+  enablePublicFilters?: boolean | null;
   btnStyle?: "FILLED" | "OUTLINE" | "SHADOW" | "ROUNDED" | "GLASS" | string;
   btnColor?: string;
   btnTextColor?: string;
@@ -151,6 +155,8 @@ export function PhonePreview({
     socialStyle: theme?.socialStyle,
     scrollAutoActivate: theme?.scrollAutoActivate,
     stickyMobileBar: theme?.stickyMobileBar,
+    layoutMode: theme?.layoutMode,
+    enablePublicFilters: theme?.enablePublicFilters,
     btnStyle: theme?.btnStyle || "ROUNDED",
     btnColor: theme?.btnColor || "#18181b",
     btnTextColor: theme?.btnTextColor || "#fafafa",
@@ -174,6 +180,8 @@ export function PhonePreview({
     socialStyle: theme?.socialStyle,
     scrollAutoActivate: theme?.scrollAutoActivate,
     stickyMobileBar: theme?.stickyMobileBar,
+    layoutMode: theme?.layoutMode,
+    enablePublicFilters: theme?.enablePublicFilters,
     btnStyle: theme?.btnStyle || "ROUNDED",
     btnColor: theme?.btnColor || "#18181b",
     btnTextColor: theme?.btnTextColor || "#fafafa",
@@ -197,6 +205,8 @@ export function PhonePreview({
 
   const isPageLight = surface.isPageLight;
   const isEffectiveBtnLight = buttonSurface.isEffectiveBtnLight;
+  const isDesktopBento = device === "desktop" && surface.layoutMode === "BENTO";
+  const isCompactList = surface.layoutMode === "LIST";
 
   const effectiveAvatar =
     avatarUrl && avatarUrl.trim().length > 0
@@ -239,30 +249,357 @@ export function PhonePreview({
     );
   };
 
-  const renderProfileContent = () => (
-    <>
-      {/* Sticky Mobile Preview Strip */}
-      {device === "mobile" && surface.stickyMobileBar && (
+  const renderItemsCollection = () => {
+    if (activeItems.length === 0) {
+      return (
         <div
-          style={{ borderBottom: `2px solid ${surface.accentColor}` }}
-          className={`flex items-center justify-between gap-2 px-2.5 py-1.5 mb-2.5 rounded-lg backdrop-blur-md ${
+          className={`py-8 text-center px-4 rounded-xl border border-dashed text-xs ${
             isPageLight
-              ? "bg-white/80 text-zinc-900"
-              : "bg-black/65 text-white"
+              ? "border-zinc-300 text-zinc-600"
+              : "border-zinc-800 text-zinc-500"
           }`}
         >
-          <span className="text-[10px] font-semibold truncate">{displayName}</span>
-          <span
-            style={{ color: surface.accentColor, borderColor: surface.accentColor }}
-            className="text-[8px] font-mono uppercase px-1.5 py-0.5 rounded-full border shrink-0"
-          >
-            Sticky
-          </span>
+          No active links published yet. Toggle a link on the left to preview it here!
         </div>
-      )}
+      );
+    }
 
-      {/* Profile Header */}
-      <div className="flex flex-col items-center text-center mt-2">
+    return (
+      <div
+        className={
+          isDesktopBento
+            ? "grid grid-cols-2 grid-flow-row-dense gap-2 w-full pb-4"
+            : `flex flex-col ${isCompactList ? "space-y-1.5" : "space-y-2.5"} mt-6 w-full pb-6`
+        }
+      >
+        {surface.enablePublicFilters && (
+          <div
+            className={`${isDesktopBento ? "col-span-2 mb-1" : "mb-1"} flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-[10px] ${
+              isPageLight
+                ? "bg-white/75 border-black/10 text-zinc-700"
+                : "bg-black/40 border-white/10 text-zinc-300"
+            }`}
+          >
+            <span className="inline-flex items-center gap-1.5 opacity-75 truncate">
+              <Search className="w-3 h-3 shrink-0" />
+              <span>Search &amp; filter...</span>
+            </span>
+            <span className="px-1.5 py-0.5 rounded bg-white/10 font-mono text-[9px] shrink-0">
+              All
+            </span>
+          </div>
+        )}
+        {activeItems.map((item, idx) => {
+          const isFullBento =
+            item.type === "HEADER" ||
+            item.type === "DIVIDER" ||
+            item.type === "EMBED" ||
+            item.colSpan === 2;
+          const wrapSpanClass = isDesktopBento && isFullBento ? "col-span-2" : "";
+
+          if (item.type === "HEADER") {
+            return (
+              <div
+                key={item.id}
+                className={`w-full text-center ${isDesktopBento ? "mt-2 mb-1 col-span-2" : "mt-5 mb-2"}`}
+              >
+                <span
+                  className="text-[11px] uppercase font-semibold tracking-wider"
+                  style={{
+                    color: isPageLight ? "#0f172a" : previewTextColor,
+                    opacity: 0.75,
+                  }}
+                >
+                  {item.title}
+                </span>
+              </div>
+            );
+          }
+
+          if (item.type === "DIVIDER") {
+            return (
+              <div
+                key={item.id}
+                className={`w-full flex items-center justify-center ${isDesktopBento ? "my-1.5 col-span-2" : "my-4"}`}
+              >
+                <div className={`w-full border-t ${isPageLight ? "border-black/10" : "border-white/10"}`} />
+              </div>
+            );
+          }
+
+          if (item.type === "DONATION") {
+            return (
+              <a
+                key={item.id}
+                href={item.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`phone-item w-full flex items-center justify-between p-3 rounded-2xl text-left transition-all duration-150 group cursor-pointer shadow-md ${wrapSpanClass} ${
+                  isPageLight
+                    ? "bg-amber-500/10 border-2 border-amber-500/30 hover:border-amber-500 shadow-amber-900/5"
+                    : "bg-linear-to-r from-amber-500/20 via-amber-600/15 to-amber-500/20 border border-amber-400/50 hover:border-amber-300 shadow-md"
+                }`}
+              >
+                <div className="flex items-center space-x-2.5 min-w-0 pr-2">
+                  <div
+                    className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
+                      isPageLight
+                        ? "bg-amber-500/20 text-amber-900 border border-amber-500/40"
+                        : "bg-amber-500/30 text-amber-300 border border-amber-400/40"
+                    }`}
+                  >
+                    <Coffee className="w-3.5 h-3.5" />
+                  </div>
+                  <div className="truncate">
+                    <span
+                      className="text-xs truncate font-bold block"
+                      style={{ color: isPageLight ? "#78350f" : "#ffffff" }}
+                    >
+                      {item.title}
+                    </span>
+                  </div>
+                </div>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 transition-all ${
+                    isPageLight
+                      ? "bg-amber-500 text-black shadow-xs"
+                      : "bg-amber-400 text-black shadow-xs"
+                  }`}
+                >
+                  Tip ☕
+                </span>
+              </a>
+            );
+          }
+
+          if (item.type === "EMBED") {
+            return (
+              <div key={item.id} className={wrapSpanClass}>
+                <EmbedBlock
+                  id={item.id}
+                  title={item.title}
+                  url={item.url}
+                  content={item.content}
+                  badge={item.badge}
+                  isFeatured={item.isFeatured}
+                  countdownLabel={formatExpirationCountdown(item.expiresAt, now)}
+                  isPageLight={isPageLight}
+                  btnStyle={surface.btnStyle}
+                  btnColor={surface.btnColor}
+                  btnTextColor={buttonSurface.effectiveTextColor}
+                  btnRadius={surface.btnRadius}
+                  compactPreview
+                />
+              </div>
+            );
+          }
+
+          if (item.type === "NOTE") {
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() =>
+                  setActiveNoteModal({
+                    title: item.title,
+                    content: item.content || (item.url && item.url !== "#" ? item.url : ""),
+                  })
+                }
+                className={`phone-item w-full flex items-center justify-between p-3 rounded-2xl text-left transition-all duration-150 group cursor-pointer shadow-sm ${wrapSpanClass} ${
+                  isPageLight
+                    ? "bg-amber-500/10 border-2 border-amber-500/30 hover:border-amber-500 shadow-amber-900/5"
+                    : "bg-amber-500/15 border border-amber-400/40 hover:border-amber-300 shadow-sm"
+                }`}
+              >
+                <div className="flex items-center space-x-2.5 min-w-0 pr-2">
+                  <div
+                    className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
+                      isPageLight
+                        ? "bg-amber-500/20 text-amber-900 border border-amber-500/40"
+                        : "bg-amber-500/30 text-amber-300 border border-amber-400/40"
+                    }`}
+                  >
+                    <StickyNote className="w-3.5 h-3.5" />
+                  </div>
+                  <div className="truncate">
+                    <span
+                      className="text-xs truncate font-bold block"
+                      style={{ color: isPageLight ? "#78350f" : "#ffffff" }}
+                    >
+                      {item.title}
+                    </span>
+                    <span
+                      className="text-[10px] truncate block font-medium"
+                      style={{ color: isPageLight ? "#92400e" : "#fde68a" }}
+                    >
+                      Tap to read creator note
+                    </span>
+                  </div>
+                </div>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[9px] font-bold shrink-0 transition-all ${
+                    isPageLight
+                      ? "bg-amber-200 border border-amber-400 text-amber-950 font-mono"
+                      : "bg-amber-400/25 border border-amber-400/50 text-amber-200 font-mono"
+                  }`}
+                >
+                  📝 Note
+                </span>
+              </button>
+            );
+          }
+
+          const previewCountdown = formatExpirationCountdown(item.expiresAt, now);
+          const isHub = item.type === "HUB";
+
+          if (surface.cardStyle === "KINETIC_SLASH") {
+            if (item.isPasswordProtected || item.isAgeRestricted) {
+              return (
+                <div key={item.id} className={wrapSpanClass}>
+                  <BlurredGatedTeaser
+                    title={item.title}
+                    thumbnailUrl={item.thumbnailUrl}
+                    isPasswordProtected={item.isPasswordProtected}
+                    isAgeRestricted={item.isAgeRestricted}
+                    accentColor={surface.accentColor}
+                    pageBgColor={surface.bgValue}
+                    isPageLight={isPageLight}
+                    onUnlockClick={() => {}}
+                  />
+                </div>
+              );
+            }
+            return (
+              <div key={item.id} className={wrapSpanClass}>
+                <KineticSlashCard
+                  title={item.title}
+                  url={item.url}
+                  href={item.url || "#"}
+                  thumbnailUrl={item.thumbnailUrl}
+                  badge={item.badge || (isHub ? "HUB" : undefined)}
+                  isFeatured={item.isFeatured}
+                  countdownLabel={previewCountdown}
+                  accentColor={surface.accentColor}
+                  surfaceStyle={buttonSurface.style}
+                  textColor={buttonSurface.effectiveTextColor}
+                  isEffectiveBtnLight={isEffectiveBtnLight}
+                  cardIndex={idx}
+                  scrollAutoActivate={surface.scrollAutoActivate}
+                />
+              </div>
+            );
+          }
+
+          return (
+            <a
+              key={item.id}
+              href={item.url || "#"}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={buttonSurface.style}
+              className={`phone-item w-full flex ${
+                isDesktopBento ? "flex-col items-start justify-between min-h-20 gap-2 p-2.5" : isCompactList ? "items-center justify-between p-2" : "items-center justify-between p-3"
+              } text-left transition-all duration-150 group cursor-pointer shadow-sm ${wrapSpanClass} ${
+                item.isFeatured ? "ring-2 ring-amber-400/80 shadow-[0_0_18px_rgba(251,191,36,0.22)]" : ""
+              }`}
+            >
+              <div
+                className="flex items-center space-x-2 min-w-0 pr-1"
+                style={{ color: buttonSurface.effectiveTextColor }}
+              >
+                <div className="shrink-0">
+                  {isHub ? (
+                    <Layers className="w-3.5 h-3.5 text-emerald-400" />
+                  ) : (
+                    getLinkIcon(item.url, item.thumbnailUrl)
+                  )}
+                </div>
+                <span
+                  className="text-xs truncate font-medium group-hover:opacity-80 transition-opacity"
+                  style={{ color: buttonSurface.effectiveTextColor }}
+                >
+                  {item.title}
+                </span>
+              </div>
+              <div className="flex items-center space-x-1 shrink-0">
+                {isHub && (
+                  <span className="px-1.5 py-0.5 rounded bg-emerald-400/20 border border-emerald-400/35 text-emerald-300 text-[8px] font-mono font-bold">
+                    HUB
+                  </span>
+                )}
+                {item.isFeatured && (
+                  <span className="p-0.5 rounded-full bg-amber-400/20 text-amber-300" title="Spotlight">
+                    <Sparkles className="w-2.5 h-2.5" />
+                  </span>
+                )}
+                {previewCountdown && (
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[8px] font-mono font-semibold flex items-center gap-0.5 ${
+                      isEffectiveBtnLight
+                        ? "bg-blue-500/15 text-blue-950"
+                        : "bg-blue-500/20 text-blue-200"
+                    }`}
+                  >
+                    <Clock className="w-2.5 h-2.5" />
+                    <span>{previewCountdown}</span>
+                  </span>
+                )}
+                {item.badge && (
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase tracking-wider shrink-0 ${
+                      isEffectiveBtnLight
+                        ? "bg-black/10 border border-black/15 text-zinc-950"
+                        : "bg-white/15 border border-white/20 text-white"
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                )}
+                {item.isPasswordProtected && (
+                  <span
+                    className={`p-0.5 rounded flex items-center ${
+                      isEffectiveBtnLight ? "text-purple-900" : "text-purple-300"
+                    }`}
+                  >
+                    <Lock className="w-3 h-3" />
+                  </span>
+                )}
+                {item.isAgeRestricted && (
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                      isEffectiveBtnLight
+                        ? "bg-rose-100 border border-rose-300 text-rose-800"
+                        : "bg-rose-500/20 text-rose-300"
+                    }`}
+                  >
+                    18+
+                  </span>
+                )}
+                <ChevronRight
+                  className="w-3.5 h-3.5 opacity-40 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all"
+                  style={{ color: buttonSurface.effectiveTextColor }}
+                />
+              </div>
+            </a>
+          );
+        })}
+      </div>
+    );
+  };
+
+  const renderProfileContent = () => {
+    const heroBlock = (
+      <div
+        className={`flex flex-col items-center text-center ${
+          isDesktopBento
+            ? `p-3 rounded-xl border ${
+                isPageLight
+                  ? "bg-white/65 border-black/10"
+                  : "bg-black/30 border-white/10"
+              }`
+            : "mt-2"
+        }`}
+      >
         {surface.heroStyle === "FULL_BLEED" && (
           <KineticHeroBanner
             compactPreview
@@ -281,14 +618,14 @@ export function PhonePreview({
           isLight={isPageLight}
           uid={`preview-${device}`}
           compact
-          className={`w-full h-20 mb-3 rounded-xl border ${
+          className={`w-full ${isDesktopBento ? "h-14" : "h-20"} mb-3 rounded-xl border ${
             isPageLight ? "border-black/10" : "border-white/10"
           }`}
         />
 
         {/* Avatar */}
         <div
-          className={`w-20 h-20 rounded-full p-0.5 ring-2 overflow-hidden shadow-md ${
+          className={`${isDesktopBento ? "w-14 h-14" : "w-20 h-20"} rounded-full p-0.5 ring-2 overflow-hidden shadow-md ${
             isPageLight ? "ring-black/15 bg-zinc-200" : "ring-white/30 bg-zinc-900"
           }`}
         >
@@ -301,21 +638,21 @@ export function PhonePreview({
         </div>
 
         {/* Name & Handle */}
-        <div className="flex items-center justify-center mt-3">
+        <div className="flex items-center justify-center mt-2.5">
           <TypewriterTitle
             text={displayName}
             effect={surface.titleEffect}
             accentColor={surface.accentColor}
             as="h2"
-            className="text-base font-semibold tracking-tight"
+            className={`${isDesktopBento ? "text-sm" : "text-base"} font-semibold tracking-tight`}
             style={{ color: previewTextColor }}
           />
         </div>
 
-        <p className="text-xs font-mono mt-0.5 opacity-60" style={{ color: previewTextColor }}>
+        <p className="text-[11px] font-mono mt-0.5 opacity-60" style={{ color: previewTextColor }}>
           @{username}
         </p>
-        <p className="text-xs max-w-65 mt-1.5 leading-relaxed opacity-75" style={{ color: previewTextColor }}>
+        <p className="text-[11px] max-w-65 mt-1.5 leading-relaxed opacity-75" style={{ color: previewTextColor }}>
           {bio}
         </p>
 
@@ -329,10 +666,10 @@ export function PhonePreview({
               mode={surface.socialStyle}
               accentColor={surface.accentColor}
               isPageLight={isPageLight}
-              className="mt-3.5 w-full"
+              className="mt-3 w-full"
             />
           ) : (
-            <div className="flex items-center justify-center flex-wrap gap-2 mt-3.5 w-full">
+            <div className="flex items-center justify-center flex-wrap gap-2 mt-3 w-full">
               {socialLinks
                 .filter((s) => s.isActive !== false)
                 .map((s) => (
@@ -347,294 +684,42 @@ export function PhonePreview({
           )
         )}
       </div>
+    );
 
-      {/* Links Render Stack */}
-      <div className="flex flex-col space-y-2.5 mt-6 w-full pb-6">
-        {activeItems.length === 0 ? (
+    if (isDesktopBento) {
+      return (
+        <div className="grid grid-cols-12 gap-3.5 items-start mt-1">
+          <div className="col-span-5">{heroBlock}</div>
+          <div className="col-span-7">{renderItemsCollection()}</div>
+        </div>
+      );
+    }
+
+    return (
+      <>
+        {device === "mobile" && surface.stickyMobileBar && (
           <div
-            className={`py-8 text-center px-4 rounded-xl border border-dashed text-xs ${
+            style={{ borderBottom: `2px solid ${surface.accentColor}` }}
+            className={`flex items-center justify-between gap-2 px-2.5 py-1.5 mb-2.5 rounded-lg backdrop-blur-md ${
               isPageLight
-                ? "border-zinc-300 text-zinc-600"
-                : "border-zinc-800 text-zinc-500"
+                ? "bg-white/80 text-zinc-900"
+                : "bg-black/65 text-white"
             }`}
           >
-            No active links published yet. Toggle a link on the left to preview it here!
+            <span className="text-[10px] font-semibold truncate">{displayName}</span>
+            <span
+              style={{ color: surface.accentColor, borderColor: surface.accentColor }}
+              className="text-[8px] font-mono uppercase px-1.5 py-0.5 rounded-full border shrink-0"
+            >
+              Sticky
+            </span>
           </div>
-        ) : (
-          activeItems.map((item, idx) => {
-            if (item.type === "HEADER") {
-              return (
-                <div
-                  key={item.id}
-                  className="w-full text-center mt-5 mb-2"
-                >
-                  <span
-                    className="text-[11px] uppercase font-semibold tracking-wider"
-                    style={{
-                      color: isPageLight ? "#0f172a" : previewTextColor,
-                      opacity: 0.75,
-                    }}
-                  >
-                    {item.title}
-                  </span>
-                </div>
-              );
-            }
-
-            if (item.type === "DIVIDER") {
-              return (
-                <div
-                  key={item.id}
-                  className="w-full flex items-center justify-center my-4"
-                >
-                  <div className={`w-full border-t ${isPageLight ? "border-black/10" : "border-white/10"}`} />
-                </div>
-              );
-            }
-
-            if (item.type === "DONATION") {
-              return (
-                <a
-                  key={item.id}
-                  href={item.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={`phone-item w-full flex items-center justify-between p-3 rounded-2xl text-left transition-all duration-150 group cursor-pointer shadow-md ${
-                    isPageLight
-                      ? "bg-amber-500/10 border-2 border-amber-500/30 hover:border-amber-500 shadow-amber-900/5"
-                      : "bg-linear-to-r from-amber-500/20 via-amber-600/15 to-amber-500/20 border border-amber-400/50 hover:border-amber-300 shadow-md"
-                  }`}
-                >
-                  <div className="flex items-center space-x-2.5 min-w-0 pr-2">
-                    <div
-                      className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
-                        isPageLight
-                          ? "bg-amber-500/20 text-amber-900 border border-amber-500/40"
-                          : "bg-amber-500/30 text-amber-300 border border-amber-400/40"
-                      }`}
-                    >
-                      <Coffee className="w-3.5 h-3.5" />
-                    </div>
-                    <div className="truncate">
-                      <span
-                        className="text-xs truncate font-bold block"
-                        style={{ color: isPageLight ? "#78350f" : "#ffffff" }}
-                      >
-                        {item.title}
-                      </span>
-                    </div>
-                  </div>
-                  <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 transition-all ${
-                      isPageLight
-                        ? "bg-amber-500 text-black shadow-xs"
-                        : "bg-amber-400 text-black shadow-xs"
-                    }`}
-                  >
-                    Tip ☕
-                  </span>
-                </a>
-              );
-            }
-
-            if (item.type === "EMBED") {
-              return (
-                <EmbedBlock
-                  key={item.id}
-                  id={item.id}
-                  title={item.title}
-                  url={item.url}
-                  content={item.content}
-                  badge={item.badge}
-                  isFeatured={item.isFeatured}
-                  countdownLabel={formatExpirationCountdown(item.expiresAt, now)}
-                  isPageLight={isPageLight}
-                  btnStyle={surface.btnStyle}
-                  btnColor={surface.btnColor}
-                  btnTextColor={buttonSurface.effectiveTextColor}
-                  btnRadius={surface.btnRadius}
-                  compactPreview
-                />
-              );
-            }
-
-            if (item.type === "NOTE") {
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() =>
-                    setActiveNoteModal({
-                      title: item.title,
-                      content: item.content || (item.url && item.url !== "#" ? item.url : ""),
-                    })
-                  }
-                  className={`phone-item w-full flex items-center justify-between p-3 rounded-2xl text-left transition-all duration-150 group cursor-pointer shadow-sm ${
-                    isPageLight
-                      ? "bg-amber-500/10 border-2 border-amber-500/30 hover:border-amber-500 shadow-amber-900/5"
-                      : "bg-amber-500/15 border border-amber-400/40 hover:border-amber-300 shadow-sm"
-                  }`}
-                >
-                  <div className="flex items-center space-x-2.5 min-w-0 pr-2">
-                    <div
-                      className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
-                        isPageLight
-                          ? "bg-amber-500/20 text-amber-900 border border-amber-500/40"
-                          : "bg-amber-500/30 text-amber-300 border border-amber-400/40"
-                      }`}
-                    >
-                      <StickyNote className="w-3.5 h-3.5" />
-                    </div>
-                    <div className="truncate">
-                      <span
-                        className="text-xs truncate font-bold block"
-                        style={{ color: isPageLight ? "#78350f" : "#ffffff" }}
-                      >
-                        {item.title}
-                      </span>
-                      <span
-                        className="text-[10px] truncate block font-medium"
-                        style={{ color: isPageLight ? "#92400e" : "#fde68a" }}
-                      >
-                        Tap to read creator note
-                      </span>
-                    </div>
-                  </div>
-                  <span
-                    className={`px-2 py-0.5 rounded-full text-[9px] font-bold shrink-0 transition-all ${
-                      isPageLight
-                        ? "bg-amber-200 border border-amber-400 text-amber-950 font-mono"
-                        : "bg-amber-400/25 border border-amber-400/50 text-amber-200 font-mono"
-                    }`}
-                  >
-                    📝 Note
-                  </span>
-                </button>
-              );
-            }
-
-            const previewCountdown = formatExpirationCountdown(item.expiresAt, now);
-
-            if (surface.cardStyle === "KINETIC_SLASH") {
-              if (item.isPasswordProtected || item.isAgeRestricted) {
-                return (
-                  <BlurredGatedTeaser
-                    key={item.id}
-                    title={item.title}
-                    thumbnailUrl={item.thumbnailUrl}
-                    isPasswordProtected={item.isPasswordProtected}
-                    isAgeRestricted={item.isAgeRestricted}
-                    accentColor={surface.accentColor}
-                    pageBgColor={surface.bgValue}
-                    isPageLight={isPageLight}
-                    onUnlockClick={() => {}}
-                  />
-                );
-              }
-              return (
-                <KineticSlashCard
-                  key={item.id}
-                  title={item.title}
-                  url={item.url}
-                  href={item.url || "#"}
-                  thumbnailUrl={item.thumbnailUrl}
-                  badge={item.badge}
-                  isFeatured={item.isFeatured}
-                  countdownLabel={previewCountdown}
-                  accentColor={surface.accentColor}
-                  surfaceStyle={buttonSurface.style}
-                  textColor={buttonSurface.effectiveTextColor}
-                  isEffectiveBtnLight={isEffectiveBtnLight}
-                  cardIndex={idx}
-                  scrollAutoActivate={surface.scrollAutoActivate}
-                />
-              );
-            }
-
-            return (
-              <a
-                key={item.id}
-                href={item.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={buttonSurface.style}
-                className={`phone-item w-full flex items-center justify-between p-3 text-left transition-all duration-150 group cursor-pointer shadow-sm ${
-                  item.isFeatured ? "ring-2 ring-amber-400/80 shadow-[0_0_18px_rgba(251,191,36,0.22)]" : ""
-                }`}
-              >
-                <div
-                  className="flex items-center space-x-2.5 min-w-0 pr-2"
-                  style={{ color: buttonSurface.effectiveTextColor }}
-                >
-                  <div className="shrink-0">{getLinkIcon(item.url, item.thumbnailUrl)}</div>
-                  <span
-                    className="text-xs truncate font-medium group-hover:opacity-80 transition-opacity"
-                    style={{ color: buttonSurface.effectiveTextColor }}
-                  >
-                    {item.title}
-                  </span>
-                </div>
-                <div className="flex items-center space-x-1.5 shrink-0">
-                  {item.isFeatured && (
-                    <span className="p-0.5 rounded-full bg-amber-400/20 text-amber-300" title="Spotlight">
-                      <Sparkles className="w-2.5 h-2.5" />
-                    </span>
-                  )}
-                  {previewCountdown && (
-                    <span
-                      className={`px-1.5 py-0.5 rounded-full text-[8px] font-mono font-semibold flex items-center gap-0.5 ${
-                        isEffectiveBtnLight
-                          ? "bg-blue-500/15 text-blue-950"
-                          : "bg-blue-500/20 text-blue-200"
-                      }`}
-                    >
-                      <Clock className="w-2.5 h-2.5" />
-                      <span>{previewCountdown}</span>
-                    </span>
-                  )}
-                  {item.badge && (
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase tracking-wider shrink-0 ${
-                        isEffectiveBtnLight
-                          ? "bg-black/10 border border-black/15 text-zinc-950"
-                          : "bg-white/15 border border-white/20 text-white"
-                      }`}
-                    >
-                      {item.badge}
-                    </span>
-                  )}
-                  {item.isPasswordProtected && (
-                    <span
-                      className={`p-0.5 rounded flex items-center ${
-                        isEffectiveBtnLight ? "text-purple-900" : "text-purple-300"
-                      }`}
-                    >
-                      <Lock className="w-3 h-3" />
-                    </span>
-                  )}
-                  {item.isAgeRestricted && (
-                    <span
-                      className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
-                        isEffectiveBtnLight
-                          ? "bg-rose-100 border border-rose-300 text-rose-800"
-                          : "bg-rose-500/20 text-rose-300"
-                      }`}
-                    >
-                      18+
-                    </span>
-                  )}
-                  <ChevronRight
-                    className="w-3.5 h-3.5 opacity-40 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all"
-                    style={{ color: buttonSurface.effectiveTextColor }}
-                  />
-                </div>
-              </a>
-            );
-          })
         )}
-      </div>
-    </>
-  );
+        {heroBlock}
+        {renderItemsCollection()}
+      </>
+    );
+  };
 
   return (
     <section
