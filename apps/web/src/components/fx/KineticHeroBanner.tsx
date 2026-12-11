@@ -24,6 +24,7 @@ export function KineticHeroBanner({
   const showImage = Boolean(safeBanner && !imgFailed);
   const glowA = hexToRgba(accentColor, 0.24) || "rgba(16, 185, 129, 0.24)";
   const glowB = hexToRgba(accentColor, 0.1) || "rgba(16, 185, 129, 0.1)";
+  const hasExplicitWidth = /(?:^|\s)(?:[a-z0-9-]+:)*w-/.test(className);
   const sizingClass = showImage
     ? compactPreview
       ? "h-28"
@@ -38,7 +39,7 @@ export function KineticHeroBanner({
   return (
     <div
       aria-hidden="true"
-      className={`relative w-full overflow-hidden ${sizingClass} ${className}`}
+      className={`relative overflow-hidden ${hasExplicitWidth ? "" : "w-full"} ${sizingClass} ${className}`}
       style={{
         WebkitMaskImage: bottomFadeMask,
         maskImage: bottomFadeMask,

@@ -98,12 +98,12 @@ export function ProfileHeaderActions({
   };
 
   const iconButtonClass = isPageLight
-    ? "w-8 h-8 rounded-full flex items-center justify-center bg-black/5 hover:bg-black/10 text-zinc-900 border border-black/10 transition-all cursor-pointer active:scale-95"
-    : "w-8 h-8 rounded-full flex items-center justify-center bg-white/10 hover:bg-white/20 text-white border border-white/10 transition-all cursor-pointer active:scale-95";
+    ? "w-8 h-8 shrink-0 rounded-full flex items-center justify-center bg-black/5 hover:bg-black/10 text-zinc-900 border border-black/10 transition-all cursor-pointer active:scale-95"
+    : "w-8 h-8 shrink-0 rounded-full flex items-center justify-center bg-white/10 hover:bg-white/20 text-white border border-white/10 transition-all cursor-pointer active:scale-95";
 
   const secondaryPillClass = isPageLight
-    ? "text-[11px] font-medium px-2.5 py-1 rounded-full bg-black/5 hover:bg-black/10 text-zinc-900 border border-black/10 transition-all flex items-center gap-1 active:scale-95 shadow-xs"
-    : "text-[11px] font-medium px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-white border border-white/10 transition-all flex items-center gap-1 active:scale-95 shadow-xs";
+    ? "text-[11px] font-medium px-2.5 py-1 whitespace-nowrap shrink-0 rounded-full bg-black/5 hover:bg-black/10 text-zinc-900 border border-black/10 transition-all flex items-center gap-1 active:scale-95 shadow-xs"
+    : "text-[11px] font-medium px-2.5 py-1 whitespace-nowrap shrink-0 rounded-full bg-white/10 hover:bg-white/20 text-white border border-white/10 transition-all flex items-center gap-1 active:scale-95 shadow-xs";
 
   const vcardButton = vcardEnabled ? (
     <button
@@ -130,13 +130,13 @@ export function ProfileHeaderActions({
   );
 
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex items-center gap-1.5 shrink-0">
       {vcardButton}
       {qrButton}
       {isOwner ? (
         <Link
           href="/studio/links"
-          className={`text-[11px] font-semibold px-3 py-1 rounded-full transition-all flex items-center gap-1.5 active:scale-95 shadow-sm ${
+          className={`text-[11px] font-semibold px-2.5 sm:px-3 py-1 whitespace-nowrap shrink-0 rounded-full transition-all flex items-center gap-1.5 active:scale-95 shadow-sm ${
             isPageLight
               ? "bg-zinc-950 text-white hover:bg-zinc-800"
               : "bg-white text-zinc-950 hover:bg-zinc-200"
@@ -144,7 +144,8 @@ export function ProfileHeaderActions({
           title="Edit your bio page in Studio"
         >
           <SlidersHorizontal className="w-3 h-3" />
-          <span>Edit in Studio</span>
+          <span className="hidden sm:inline">Edit in Studio</span>
+          <span className="sm:hidden">Edit</span>
         </Link>
       ) : session ? (
         <Link
@@ -152,7 +153,8 @@ export function ProfileHeaderActions({
           className={secondaryPillClass}
           title="Go to your Creator Studio"
         >
-          <span>My Studio</span>
+          <span className="hidden sm:inline">My Studio</span>
+          <span className="sm:hidden">Studio</span>
           <ArrowRight className="w-3 h-3 opacity-75" />
         </Link>
       ) : (
@@ -161,7 +163,8 @@ export function ProfileHeaderActions({
           className={secondaryPillClass}
           title="Create your own OneLink page"
         >
-          <span>Create your OneLink</span>
+          <span className="hidden sm:inline">Create your OneLink</span>
+          <span className="sm:hidden">Join</span>
           <span className="text-[10px] opacity-75">→</span>
         </Link>
       )}

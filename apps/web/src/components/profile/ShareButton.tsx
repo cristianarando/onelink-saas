@@ -44,7 +44,7 @@ export function ShareButton({ title, username, isPageLight = false }: ShareButto
       type="button"
       onClick={handleShare}
       aria-label="Share Profile"
-      className={`w-10 h-10 rounded-full flex items-center justify-center active:scale-95 transition-all duration-150 ${
+      className={`w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-full flex items-center justify-center active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 transition-all duration-150 ${
         isPageLight
           ? "text-zinc-600 hover:text-zinc-950 hover:bg-black/5"
           : "text-zinc-400 hover:text-white hover:bg-white/10"

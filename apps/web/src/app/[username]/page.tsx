@@ -456,7 +456,7 @@ async function ProfileContent({
   return (
     <div
       style={containerStyle}
-      className="relative min-h-screen flex flex-col justify-between overflow-x-clip scroll-pt-16 selection:bg-white/20 selection:text-white transition-colors duration-300"
+      className="relative min-h-screen flex flex-col justify-between overflow-x-clip scroll-pt-20 selection:bg-white/20 selection:text-white transition-colors duration-300"
     >
       {(bgLayers.wallpaperStyle || bgLayers.scrimStyle || bgLayers.patternStyle) && (
         <div
@@ -504,14 +504,14 @@ async function ProfileContent({
             : "bg-black/20 border-b border-white/5"
         }`}
       >
-        <div className={`flex justify-between items-center w-full ${containerMaxWidthClass} mx-auto px-4 py-3`}>
+        <div className={`flex justify-between items-center gap-2 w-full ${containerMaxWidthClass} mx-auto px-4 py-2.5 sm:py-3`}>
           <ShareButton
             title={profile.title || undefined}
             username={cleanUsername}
             isPageLight={isPageLight}
           />
           <span
-            className={`text-sm font-semibold tracking-tight ${
+            className={`min-w-0 truncate text-sm font-semibold tracking-tight ${
               isPageLight ? "text-zinc-900" : "text-white/90"
             }`}
           >

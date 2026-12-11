@@ -60,9 +60,10 @@ export function KineticSocialChips({
           style={{
             transform: "skewX(-6deg)",
             borderBottom: `3px solid ${accent}`,
+            outlineColor: accent,
             animationDelay: isWave ? `${idx * 110}ms` : undefined,
           }}
-          className={`flex items-center justify-center rounded-sm border transition-all duration-150 hover:-translate-y-0.5 ${
+          className={`flex items-center justify-center rounded-sm border transition-all duration-150 hover:-translate-y-0.5 scroll-mt-20 focus-visible:outline-2 focus-visible:outline-offset-2 ${
             compact ? "w-8 h-8" : "w-10 h-10"
           } ${
             isPageLight
