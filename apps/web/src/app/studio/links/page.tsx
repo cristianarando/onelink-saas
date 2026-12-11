@@ -5,6 +5,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus, Heading, Minus, Sparkles, ArrowUpDown, Lock, Coffee, X, CheckCircle2, Sliders, Eye, StickyNote, AlertTriangle, Code2, Layers, Activity } from "lucide-react";
 import { LinkCard, StudioLinkItem } from "@/components/studio/LinkCard";
+import {
+  getActiveWorkspaceCacheKey,
+  getStudioSnapshot,
+  setStudioSnapshot,
+} from "@/lib/studio-cache";
 import { AddEditLinkModal } from "@/components/studio/AddEditLinkModal";
 import { BulkActionBar } from "@/components/studio/BulkActionBar";
 import { PhonePreview, PhonePreviewTheme } from "@/components/studio/PhonePreview";
@@ -54,6 +59,7 @@ export default function StudioLinksPage() {
   const [activeTheme, setActiveTheme] = useState<PhonePreviewTheme | null>(null);
   const [mobileTab, setMobileTab] = useState<"editor" | "preview">("editor");
   const [socialLinks, setSocialLinks] = useState<SocialLinkItem[]>([]);
+  const [hasHydrated, setHasHydrated] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   // Auto-archive configuration state
@@ -68,6 +74,20 @@ export default function StudioLinksPage() {
   useEffect(() => {
     let isMounted = true;
     const loadData = async () => {
+      const cacheKey = getActiveWorkspaceCacheKey();
+      const cached = getStudioSnapshot(cacheKey);
+      if (cached && isMounted) {
+        if (cached.profileId) setProfileId(cached.profileId);
+        if (cached.username) setProfileUsername(cached.username);
+        if (cached.displayName) setProfileDisplayName(cached.displayName);
+        if (typeof cached.bio === "string") setProfileBio(cached.bio);
+        if (cached.avatarUrl) setProfileAvatarUrl(cached.avatarUrl);
+        if (cached.subscription) setSubscription(cached.subscription);
+        if (cached.theme) setActiveTheme(cached.theme);
+        if (Array.isArray(cached.links)) setItems(cached.links);
+        if (Array.isArray(cached.socialLinks)) setSocialLinks(cached.socialLinks);
+      }
+
       let targetProfileId = "";
       let targetUsername = "";
       try {
@@ -293,6 +313,7 @@ export default function StudioLinksPage() {
           }));
           mapped.sort((a, b) => a.position - b.position);
           setItems(mapped);
+          setHasHydrated(true);
           try {
             if (resolvedProfileId) {
               localStorage.setItem(`onelink_studio_items_${resolvedProfileId}`, JSON.stringify(mapped));
@@ -304,6 +325,8 @@ export default function StudioLinksPage() {
         }
       } catch {
         // API not reachable, try profile-scoped localStorage
+      } finally {
+        if (isMounted) setHasHydrated(true);
       }
 
       try {
@@ -332,6 +355,33 @@ export default function StudioLinksPage() {
       window.removeEventListener("workspace_changed", handleWorkspaceChanged);
     };
   }, [router]);
+
+  // Keep in-memory workspace cache warm so tab switches never flash an empty list
+  useEffect(() => {
+    if (!hasHydrated || !profileId) return;
+    setStudioSnapshot(getActiveWorkspaceCacheKey(), {
+      profileId,
+      username: profileUsername,
+      displayName: profileDisplayName,
+      bio: profileBio,
+      avatarUrl: profileAvatarUrl,
+      theme: activeTheme,
+      links: items,
+      socialLinks,
+      subscription,
+    });
+  }, [
+    hasHydrated,
+    profileId,
+    profileUsername,
+    profileDisplayName,
+    profileBio,
+    profileAvatarUrl,
+    activeTheme,
+    items,
+    socialLinks,
+    subscription,
+  ]);
 
   // Close Auto-archive modal on Escape key
   useEffect(() => {

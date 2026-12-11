@@ -1,35 +1,45 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Palette,
-  Sparkles,
   Save,
   Check,
   User,
   Sliders,
-  CheckCircle2,
   AlertCircle,
-  Loader2,
-  X,
   Eye,
-  Layers,
-  Image as ImageIcon,
+  Palette,
+  Sparkles,
+  Shapes,
   LayoutGrid,
+  RotateCcw,
 } from "lucide-react";
-import { ThemePreset, ThemePresetCard } from "@/components/studio/appearance/ThemePresetCard";
+import type { ThemePreset } from "@/components/studio/appearance/ThemePresetCard";
 import {
   ButtonGeometrySelector,
   type ButtonSurfaceStyle,
 } from "@/components/studio/appearance/ButtonGeometrySelector";
 import { TypographySelector } from "@/components/studio/appearance/TypographySelector";
-import { ProWidgetsSection } from "@/components/studio/appearance/ProWidgetsSection";
-import { PhonePreview } from "@/components/studio/PhonePreview";
+import { AppearanceIdentityTab } from "@/components/studio/appearance/AppearanceIdentityTab";
+import {
+  AppearanceThemeTab,
+  type SubstratePatternOption,
+  type WallpaperPresetOption,
+} from "@/components/studio/appearance/AppearanceThemeTab";
+import { AppearanceKineticTab } from "@/components/studio/appearance/AppearanceKineticTab";
+import {
+  AppearanceLayoutTab,
+  type LayoutModeOption,
+} from "@/components/studio/appearance/AppearanceLayoutTab";
+import { normalizeHex6 } from "@/components/studio/appearance/ColorControlField";
+import { PhonePreview, type PhonePreviewTheme } from "@/components/studio/PhonePreview";
 import { StudioLinkItem } from "@/components/studio/LinkCard";
-import { HeroArtworkBanner } from "@/components/profile/HeroArtworkBanner";
-import { HERO_ARTWORK_OPTIONS } from "@/lib/hero-artworks";
-import { getSubstrateBackgroundLayers, isLightColor } from "@/lib/theme-engine";
+import {
+  getActiveWorkspaceCacheKey,
+  getStudioSnapshot,
+  setStudioSnapshot,
+} from "@/lib/studio-cache";
 import {
   CANONICAL_THEME_PRESETS,
   DEFAULT_PRO_WIDGETS_CONFIG,
@@ -58,37 +68,14 @@ import {
   apiCheckUsername,
 } from "@/lib/api-client";
 
-const SUBSTRATE_PATTERNS: Array<{
-  id: BgPattern;
-  label: string;
-  description: string;
-  isPro: boolean;
-}> = [
+type StudioTabId = "identity" | "themes" | "kinetic" | "buttons" | "layout";
+
+const SUBSTRATE_PATTERNS: readonly SubstratePatternOption[] = [
   { id: "MINIMAL", label: "Minimal Clean", description: "Pure surface", isPro: false },
   { id: "AURORA", label: "Aurora Glow", description: "Soft radial nebula", isPro: true },
   { id: "GRID", label: "Arch Grid", description: "28px hairline grid", isPro: true },
   { id: "DOTS", label: "Dot Matrix", description: "20px precision dots", isPro: true },
   { id: "CONTOUR", label: "Topo Contour", description: "Layered topo rings", isPro: true },
-];
-
-const ACCENT_SWATCHES = [
-  "#10b981",
-  "#38bdf8",
-  "#a855f7",
-  "#f43f5e",
-  "#f59e0b",
-  "#fafafa",
-];
-
-const SECTION_JUMPS = [
-  { id: "section-profile", label: "Profile" },
-  { id: "section-themes", label: "Themes" },
-  { id: "section-atmosphere", label: "Atmosphere" },
-  { id: "section-kinetic", label: "Kinetic FX" },
-  { id: "section-layout", label: "Layout" },
-  { id: "section-widgets", label: "Widgets" },
-  { id: "section-buttons", label: "Buttons" },
-  { id: "section-typography", label: "Type" },
 ];
 
 const PARTICLE_OPTIONS: Array<{ id: ParticleEffect; label: string; isPro: boolean }> = [
@@ -117,27 +104,12 @@ const SOCIAL_STYLE_OPTIONS: Array<{ id: SocialChipsStyle; label: string; isPro: 
   { id: "KINETIC_WAVE", label: "Slant -6° Wave", isPro: true },
 ];
 
-const LAYOUT_MODE_OPTIONS: Array<{
-  id: ProfileLayoutMode;
-  label: string;
-  description: string;
-  isPro: boolean;
-}> = [
+const LAYOUT_MODE_OPTIONS: readonly LayoutModeOption[] = [
   { id: "CLASSIC", label: "Classic Column", description: "Centered 480px stack", isPro: false },
   { id: "BENTO", label: "Desktop Bento", description: "Sticky sidebar + 3-col grid", isPro: true },
   { id: "GROUPED", label: "Grouped Sections", description: "Organized by category", isPro: true },
   { id: "LIST", label: "Compact Directory", description: "Minimal dense rows", isPro: true },
 ];
-
-function normalizeHex6(color?: string | null, fallback = "#10b981"): string {
-  const raw = color?.trim() || "";
-  if (/^#[0-9a-fA-F]{6}$/.test(raw)) return raw;
-  if (/^#[0-9a-fA-F]{3}$/.test(raw)) {
-    const [, a, b, c] = raw;
-    return `#${a}${a}${b}${b}${c}${c}`;
-  }
-  return fallback;
-}
 
 const PRESET_AVATARS = [
   {
@@ -170,14 +142,14 @@ const PRESET_AVATARS = [
     label: "Minimalist 3D",
     url: "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200&auto=format&fit=crop&q=80",
   },
-];
+] as const;
 
 const THEME_PRESETS: ThemePreset[] = CANONICAL_THEME_PRESETS;
 const KINETIC_STARTER_PRESETS: ThemePreset[] = THEME_PRESETS.filter(
   (p) => p.cardStyle === "KINETIC_SLASH"
 );
 
-const WALLPAPER_PRESETS = [
+const WALLPAPER_PRESETS: readonly WallpaperPresetOption[] = [
   {
     id: "wp-concrete",
     label: "Architectural",
@@ -232,7 +204,6 @@ function findMatchingPreset(themeData: {
   const hStyle = (themeData.heroStyle || "COMPACT").toUpperCase();
   const sStyle = (themeData.socialStyle || "DEFAULT").toUpperCase();
 
-  // 1. Canonical database preset name match (only when substrate/card/FX overrides match preset)
   const matchesPresetModifiers = (preset: ThemePreset) =>
     (preset.bgPattern ?? "MINIMAL") === pattern &&
     (preset.cardStyle ?? "DEFAULT") === cStyle &&
@@ -261,12 +232,12 @@ function findMatchingPreset(themeData: {
     const p = THEME_PRESETS.find((x) => x.id === "cyberpunk-neon");
     if (p && matchesPresetModifiers(p)) return p;
   }
+
   const byName = THEME_PRESETS.find(
     (p) => p.name.toLowerCase() === name && matchesPresetModifiers(p)
   );
   if (byName) return byName;
 
-  // 2. Exact match against THEME_PRESETS
   for (const preset of THEME_PRESETS) {
     if (
       preset.bgValue.toLowerCase() === bg &&
@@ -277,7 +248,6 @@ function findMatchingPreset(themeData: {
     }
   }
 
-  // 3. Known legacy color equivalencies
   if (
     pattern === "MINIMAL" &&
     cStyle === "DEFAULT" &&
@@ -289,7 +259,10 @@ function findMatchingPreset(themeData: {
     if (bg === "#09090b" && (btn === "#27272a" || btn === "#18181b")) {
       return THEME_PRESETS.find((p) => p.id === "obsidian-carbon");
     }
-    if ((bg === "#f4f4f5" || bg === "#fafafa" || bg === "#f8fafc") && (btn === "#ffffff" || btn === "#18181b")) {
+    if (
+      (bg === "#f4f4f5" || bg === "#fafafa" || bg === "#f8fafc") &&
+      (btn === "#ffffff" || btn === "#18181b")
+    ) {
       return THEME_PRESETS.find((p) => p.id === "minimalist-paper");
     }
   }
@@ -297,17 +270,53 @@ function findMatchingPreset(themeData: {
   return undefined;
 }
 
+interface AppearanceSnapshot {
+  username: string;
+  displayName: string;
+  bio: string;
+  avatarUrl: string;
+  selectedThemeId: string;
+  isCustomMode: boolean;
+  bgType: "SOLID" | "GRADIENT" | "IMAGE";
+  bgValue: string;
+  bgPattern: BgPattern;
+  bgScrimOpacity: number;
+  bgBlur: number;
+  cardStyle: CardSurfaceStyle;
+  heroArtwork: HeroArtworkId;
+  accentColor: string;
+  particleEffect: ParticleEffect;
+  titleEffect: TitleEffect;
+  heroStyle: HeroStyle;
+  heroBannerUrl: string;
+  socialStyle: SocialChipsStyle;
+  scrollAutoActivate: boolean;
+  stickyMobileBar: boolean;
+  layoutMode: ProfileLayoutMode;
+  enablePublicFilters: boolean;
+  proWidgets: ProWidgetsConfig;
+  btnRadius: number;
+  btnStyle: ButtonSurfaceStyle;
+  btnColor: string;
+  btnTextColor: string;
+  textColor: string;
+  fontFamily: string;
+  titleWeight: "font-normal" | "font-medium" | "font-semibold" | "font-bold";
+}
+
 export default function StudioAppearancePage() {
   const router = useRouter();
+  const [activeTab, setActiveTab] = useState<StudioTabId>("themes");
   const [profileId, setProfileId] = useState<string>("");
   const [username, setUsername] = useState<string>("");
   const [initialUsername, setInitialUsername] = useState<string>("");
   const [checkingUsername, setCheckingUsername] = useState<boolean>(false);
-  const [usernameStatus, setUsernameStatus] = useState<{ available: boolean; reason?: string } | null>(null);
+  const [usernameStatus, setUsernameStatus] = useState<{
+    available: boolean;
+    reason?: string;
+  } | null>(null);
 
-  const [avatarUrl, setAvatarUrl] = useState<string>(
-    "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80"
-  );
+  const [avatarUrl, setAvatarUrl] = useState<string>(PRESET_AVATARS[0].url);
   const [showAvatarPicker, setShowAvatarPicker] = useState<boolean>(false);
   const [customAvatarInput, setCustomAvatarInput] = useState<string>("");
 
@@ -339,7 +348,9 @@ export default function StudioAppearancePage() {
   const [btnTextColor, setBtnTextColor] = useState<string>("#fafafa");
   const [textColor, setTextColor] = useState<string>("#fafafa");
   const [fontFamily, setFontFamily] = useState<string>("Geist");
-  const [titleWeight, setTitleWeight] = useState<"font-normal" | "font-medium" | "font-semibold" | "font-bold">("font-semibold");
+  const [titleWeight, setTitleWeight] = useState<
+    "font-normal" | "font-medium" | "font-semibold" | "font-bold"
+  >("font-semibold");
   const [displayName, setDisplayName] = useState<string>("");
   const [bio, setBio] = useState<string>("");
   const [saved, setSaved] = useState(false);
@@ -349,6 +360,146 @@ export default function StudioAppearancePage() {
   const [studioLinks, setStudioLinks] = useState<StudioLinkItem[]>([]);
   const [socialLinks, setSocialLinks] = useState<SocialLinkItem[]>([]);
   const [mobileTab, setMobileTab] = useState<"editor" | "preview">("editor");
+  const [savedSnapshot, setSavedSnapshot] = useState<AppearanceSnapshot | null>(
+    null
+  );
+
+  const currentSnapshot: AppearanceSnapshot = useMemo(
+    () => ({
+      username,
+      displayName,
+      bio,
+      avatarUrl,
+      selectedThemeId,
+      isCustomMode,
+      bgType,
+      bgValue,
+      bgPattern,
+      bgScrimOpacity,
+      bgBlur,
+      cardStyle,
+      heroArtwork,
+      accentColor,
+      particleEffect,
+      titleEffect,
+      heroStyle,
+      heroBannerUrl,
+      socialStyle,
+      scrollAutoActivate,
+      stickyMobileBar,
+      layoutMode,
+      enablePublicFilters,
+      proWidgets,
+      btnRadius,
+      btnStyle,
+      btnColor,
+      btnTextColor,
+      textColor,
+      fontFamily,
+      titleWeight,
+    }),
+    [
+      username,
+      displayName,
+      bio,
+      avatarUrl,
+      selectedThemeId,
+      isCustomMode,
+      bgType,
+      bgValue,
+      bgPattern,
+      bgScrimOpacity,
+      bgBlur,
+      cardStyle,
+      heroArtwork,
+      accentColor,
+      particleEffect,
+      titleEffect,
+      heroStyle,
+      heroBannerUrl,
+      socialStyle,
+      scrollAutoActivate,
+      stickyMobileBar,
+      layoutMode,
+      enablePublicFilters,
+      proWidgets,
+      btnRadius,
+      btnStyle,
+      btnColor,
+      btnTextColor,
+      textColor,
+      fontFamily,
+      titleWeight,
+    ]
+  );
+
+  const hasUnsavedChanges = useMemo(() => {
+    if (!savedSnapshot) return false;
+    return JSON.stringify(currentSnapshot) !== JSON.stringify(savedSnapshot);
+  }, [currentSnapshot, savedSnapshot]);
+
+  const activeFxCount = useMemo(() => {
+    let count = 0;
+    if (cardStyle === "KINETIC_SLASH") count += 1;
+    if (particleEffect !== "NONE") count += 1;
+    if (titleEffect !== "STATIC") count += 1;
+    if (heroStyle !== "COMPACT") count += 1;
+    if (socialStyle !== "DEFAULT") count += 1;
+    if (scrollAutoActivate) count += 1;
+    if (stickyMobileBar) count += 1;
+    return count;
+  }, [
+    cardStyle,
+    particleEffect,
+    titleEffect,
+    heroStyle,
+    socialStyle,
+    scrollAutoActivate,
+    stickyMobileBar,
+  ]);
+
+  const activeWidgetCount = useMemo(() => {
+    let count = 0;
+    if (proWidgets.audio.enabled) count += 1;
+    if (proWidgets.metricTile.enabled) count += 1;
+    if (proWidgets.teaser.enabledEverywhere) count += 1;
+    if (proWidgets.contactCta.enabled) count += 1;
+    return count;
+  }, [proWidgets]);
+
+  const applySnapshot = (snap: AppearanceSnapshot) => {
+    setUsername(snap.username);
+    setDisplayName(snap.displayName);
+    setBio(snap.bio);
+    setAvatarUrl(snap.avatarUrl);
+    setSelectedThemeId(snap.selectedThemeId);
+    setIsCustomMode(snap.isCustomMode);
+    setBgType(snap.bgType);
+    setBgValue(snap.bgValue);
+    setBgPattern(snap.bgPattern);
+    setBgScrimOpacity(snap.bgScrimOpacity);
+    setBgBlur(snap.bgBlur);
+    setCardStyle(snap.cardStyle);
+    setHeroArtwork(snap.heroArtwork);
+    setAccentColor(snap.accentColor);
+    setParticleEffect(snap.particleEffect);
+    setTitleEffect(snap.titleEffect);
+    setHeroStyle(snap.heroStyle);
+    setHeroBannerUrl(snap.heroBannerUrl);
+    setSocialStyle(snap.socialStyle);
+    setScrollAutoActivate(snap.scrollAutoActivate);
+    setStickyMobileBar(snap.stickyMobileBar);
+    setLayoutMode(snap.layoutMode);
+    setEnablePublicFilters(snap.enablePublicFilters);
+    setProWidgets(snap.proWidgets);
+    setBtnRadius(snap.btnRadius);
+    setBtnStyle(snap.btnStyle);
+    setBtnColor(snap.btnColor);
+    setBtnTextColor(snap.btnTextColor);
+    setTextColor(snap.textColor);
+    setFontFamily(snap.fontFamily);
+    setTitleWeight(snap.titleWeight);
+  };
 
   const cleanHandle = username.replace(/^@/, "").toLowerCase().trim();
   const isCheckingHandle =
@@ -356,7 +507,6 @@ export default function StudioAppearancePage() {
   const effectiveUsernameStatus = isCheckingHandle ? usernameStatus : null;
   const effectiveCheckingUsername = isCheckingHandle && checkingUsername;
 
-  // Debounced real-time username availability check
   useEffect(() => {
     const clean = username.replace(/^@/, "").toLowerCase().trim();
     if (!clean || clean === initialUsername || clean.length < 3) {
@@ -382,25 +532,62 @@ export default function StudioAppearancePage() {
     };
   }, [username, initialUsername]);
 
-  // Load from database on mount with graceful local fallback
   useEffect(() => {
     let isMounted = true;
     const loadData = async () => {
+      const cacheKey = getActiveWorkspaceCacheKey();
+      const cached = getStudioSnapshot(cacheKey);
+      if (cached && isMounted) {
+        if (cached.profileId) setProfileId(cached.profileId);
+        if (cached.username) {
+          setUsername(cached.username);
+          setInitialUsername(cached.username);
+        }
+        if (cached.displayName) setDisplayName(cached.displayName);
+        if (typeof cached.bio === "string") setBio(cached.bio);
+        if (cached.avatarUrl) setAvatarUrl(cached.avatarUrl);
+        if (Array.isArray(cached.links)) setStudioLinks(cached.links);
+        if (Array.isArray(cached.socialLinks)) setSocialLinks(cached.socialLinks);
+        if (cached.theme) {
+          const t = cached.theme;
+          if (t.bgType === "SOLID" || t.bgType === "GRADIENT" || t.bgType === "IMAGE") {
+            setBgType(t.bgType);
+          }
+          if (t.bgValue) setBgValue(t.bgValue);
+          if (t.bgPattern) setBgPattern(t.bgPattern as BgPattern);
+          if (typeof t.bgScrimOpacity === "number") setBgScrimOpacity(t.bgScrimOpacity);
+          if (typeof t.bgBlur === "number") setBgBlur(t.bgBlur);
+          if (t.cardStyle) setCardStyle(t.cardStyle as CardSurfaceStyle);
+          if (t.heroArtwork) setHeroArtwork(t.heroArtwork as HeroArtworkId);
+          if (t.accentColor) setAccentColor(normalizeHex6(t.accentColor));
+          if (t.particleEffect) setParticleEffect(t.particleEffect as ParticleEffect);
+          if (t.titleEffect) setTitleEffect(t.titleEffect as TitleEffect);
+          if (t.heroStyle) setHeroStyle(t.heroStyle as HeroStyle);
+          if (typeof t.heroBannerUrl === "string") setHeroBannerUrl(t.heroBannerUrl);
+          if (t.socialStyle) setSocialStyle(t.socialStyle as SocialChipsStyle);
+          if (typeof t.scrollAutoActivate === "boolean") setScrollAutoActivate(t.scrollAutoActivate);
+          if (typeof t.stickyMobileBar === "boolean") setStickyMobileBar(t.stickyMobileBar);
+          if (t.layoutMode) setLayoutMode(t.layoutMode as ProfileLayoutMode);
+          if (typeof t.enablePublicFilters === "boolean") setEnablePublicFilters(t.enablePublicFilters);
+          if (t.proWidgets) setProWidgets(sanitizeProWidgetsConfig(t.proWidgets));
+          if (typeof t.btnRadius === "number") setBtnRadius(t.btnRadius);
+          if (t.btnStyle) setBtnStyle(t.btnStyle as ButtonSurfaceStyle);
+          if (t.btnColor) setBtnColor(t.btnColor);
+          if (t.btnTextColor) setBtnTextColor(t.btnTextColor);
+          if (t.textColor) setTextColor(t.textColor);
+          if (t.fontFamily) setFontFamily(t.fontFamily);
+        }
+      }
+
       let targetUsername = "";
       let targetProfileId = "";
-
-      // Check if an active workspace is selected in localStorage
       let workspaceIsPro = false;
       const activeWs = localStorage.getItem("onelink_active_workspace");
       if (activeWs) {
         try {
           const parsedWs = JSON.parse(activeWs);
-          if (parsedWs.ownerUsername) {
-            targetUsername = parsedWs.ownerUsername;
-          }
-          if (parsedWs.ownerProfileId) {
-            targetProfileId = parsedWs.ownerProfileId;
-          }
+          if (parsedWs.ownerUsername) targetUsername = parsedWs.ownerUsername;
+          if (parsedWs.ownerProfileId) targetProfileId = parsedWs.ownerProfileId;
           if (parsedWs.ownerPlan === "PRO" || parsedWs.ownerPlan === "ENTERPRISE") {
             workspaceIsPro = true;
           }
@@ -444,15 +631,11 @@ export default function StudioAppearancePage() {
       }
 
       if (!targetUsername) {
-        if (isMounted) {
-          router.push("/login");
-        }
+        if (isMounted) router.push("/login");
         return;
       }
 
-      if (targetProfileId && isMounted) {
-        setProfileId(targetProfileId);
-      }
+      if (targetProfileId && isMounted) setProfileId(targetProfileId);
       if (targetUsername && isMounted) {
         setUsername(targetUsername);
         setInitialUsername(targetUsername);
@@ -464,9 +647,12 @@ export default function StudioAppearancePage() {
           (await fetchProfile(targetUsername));
 
         if (p && isMounted) {
+          let loadedLinks: StudioLinkItem[] = [];
+          let loadedSocials: SocialLinkItem[] = [];
           if (p.id) {
             setProfileId(p.id);
-            if (Array.isArray(p.socialLinks) && isMounted) {
+            if (Array.isArray(p.socialLinks)) {
+              loadedSocials = p.socialLinks;
               setSocialLinks(p.socialLinks);
             } else {
               fetchSocialLinks(p.id)
@@ -478,9 +664,9 @@ export default function StudioAppearancePage() {
             try {
               const linksRes = await fetchProfileLinks(p.id);
               if (Array.isArray(linksRes) && isMounted) {
-                setStudioLinks(
-                  linksRes.map((l: Record<string, unknown>, idx: number) => ({
-                    id: String(l.id || ""),
+                loadedLinks = (linksRes as Array<Record<string, unknown>>).map(
+                  (l, idx) => ({
+                    id: String(l.id),
                     title: String(l.title || ""),
                     url: String(l.url || "#"),
                     content: (l.content as string) || undefined,
@@ -498,87 +684,149 @@ export default function StudioAppearancePage() {
                     expiresAt: (l.expiresAt as string) || undefined,
                     isPasswordProtected: Boolean(l.isPasswordProtected),
                     isAgeRestricted: Boolean(l.isAgeRestricted),
-                  }))
+                  })
                 );
+                setStudioLinks(loadedLinks);
               }
-            } catch (err) {
-              console.warn("Could not load links for preview:", err);
+            } catch {
+              // Keep previously cached links on transient failure
             }
           } else if (targetProfileId) {
             setProfileId(targetProfileId);
           }
 
-          if (p.username) {
-            setUsername(p.username);
-            setInitialUsername(p.username);
-          }
-          if (p.avatarUrl) setAvatarUrl(p.avatarUrl);
-          if (p.title) setDisplayName(p.title);
-          if (p.bio) setBio(p.bio);
+          const nextUsername = p.username || targetUsername;
+          const nextAvatar = p.avatarUrl || PRESET_AVATARS[0].url;
+          const nextDisplayName = p.title || "";
+          const nextBio = p.bio || "";
+          setUsername(nextUsername);
+          setInitialUsername(nextUsername);
+          setAvatarUrl(nextAvatar);
+          setDisplayName(nextDisplayName);
+          setBio(nextBio);
 
           const activeThemeData = p.customTheme || p.theme;
           if (activeThemeData) {
-            const loadedPattern =
-              ((activeThemeData.bgPattern as BgPattern) || "MINIMAL");
-            const loadedCardStyle =
-              ((activeThemeData.cardStyle as CardSurfaceStyle) || "DEFAULT");
-            setBgType(
-              activeThemeData.bgType === "GRADIENT" || activeThemeData.bgType === "IMAGE"
+            const loadedBgType: "SOLID" | "GRADIENT" | "IMAGE" =
+              activeThemeData.bgType === "GRADIENT" ||
+              activeThemeData.bgType === "IMAGE"
                 ? activeThemeData.bgType
-                : "SOLID"
-            );
-            setBgValue(activeThemeData.bgValue || "#09090b");
-            setBgPattern(loadedPattern);
-            setBgScrimOpacity(
+                : "SOLID";
+            const loadedBgValue = activeThemeData.bgValue || "#09090b";
+            const loadedPattern = (activeThemeData.bgPattern as BgPattern) || "MINIMAL";
+            const loadedScrim =
               typeof activeThemeData.bgScrimOpacity === "number"
                 ? activeThemeData.bgScrimOpacity
-                : 62
+                : 62;
+            const loadedBlur =
+              typeof activeThemeData.bgBlur === "number" ? activeThemeData.bgBlur : 0;
+            const loadedCardStyle =
+              (activeThemeData.cardStyle as CardSurfaceStyle) || "DEFAULT";
+            const loadedArtwork =
+              (activeThemeData.heroArtwork as HeroArtworkId) || "none";
+            const loadedAccent = normalizeHex6(
+              activeThemeData.accentColor || activeThemeData.btnColor
             );
-            setBgBlur(
-              typeof activeThemeData.bgBlur === "number" ? activeThemeData.bgBlur : 0
+            const loadedParticles =
+              (activeThemeData.particleEffect as ParticleEffect) || "NONE";
+            const loadedTitleFx =
+              (activeThemeData.titleEffect as TitleEffect) || "STATIC";
+            const loadedHeroStyle =
+              (activeThemeData.heroStyle as HeroStyle) || "COMPACT";
+            const loadedBannerUrl = activeThemeData.heroBannerUrl || "";
+            const loadedSocialStyle =
+              (activeThemeData.socialStyle as SocialChipsStyle) || "DEFAULT";
+            const loadedScrollActivate = Boolean(activeThemeData.scrollAutoActivate);
+            const loadedStickyBar = Boolean(activeThemeData.stickyMobileBar);
+            const loadedLayout =
+              (activeThemeData.layoutMode as ProfileLayoutMode) || "CLASSIC";
+            const loadedFilters = Boolean(activeThemeData.enablePublicFilters);
+            const loadedWidgets = sanitizeProWidgetsConfig(
+              activeThemeData.proWidgets
             );
-            setCardStyle(loadedCardStyle);
-            setHeroArtwork(
-              (activeThemeData.heroArtwork as HeroArtworkId) || "none"
-            );
-            setAccentColor(
-              normalizeHex6(activeThemeData.accentColor || activeThemeData.btnColor)
-            );
-            setParticleEffect(
-              (activeThemeData.particleEffect as ParticleEffect) || "NONE"
-            );
-            setTitleEffect(
-              (activeThemeData.titleEffect as TitleEffect) || "STATIC"
-            );
-            setHeroStyle(
-              (activeThemeData.heroStyle as HeroStyle) || "COMPACT"
-            );
-            setHeroBannerUrl(activeThemeData.heroBannerUrl || "");
-            setSocialStyle(
-              (activeThemeData.socialStyle as SocialChipsStyle) || "DEFAULT"
-            );
-            setScrollAutoActivate(Boolean(activeThemeData.scrollAutoActivate));
-            setStickyMobileBar(Boolean(activeThemeData.stickyMobileBar));
-            setLayoutMode(
-              ((activeThemeData.layoutMode as ProfileLayoutMode) || "CLASSIC")
-            );
-            setEnablePublicFilters(Boolean(activeThemeData.enablePublicFilters));
-            setProWidgets(sanitizeProWidgetsConfig(activeThemeData.proWidgets));
-            setBtnRadius(typeof activeThemeData.btnRadius === "number" ? activeThemeData.btnRadius : 9999);
-            setBtnStyle((activeThemeData.btnStyle || "FILLED") as ButtonSurfaceStyle);
-            setBtnColor(activeThemeData.btnColor || "#18181b");
-            setBtnTextColor(activeThemeData.btnTextColor || "#fafafa");
-            setTextColor(activeThemeData.textColor || "#fafafa");
-            setFontFamily(activeThemeData.fontFamily || "Geist");
+            const loadedBtnRadius =
+              typeof activeThemeData.btnRadius === "number"
+                ? activeThemeData.btnRadius
+                : 9999;
+            const loadedBtnStyle = (activeThemeData.btnStyle ||
+              "FILLED") as ButtonSurfaceStyle;
+            const loadedBtnColor = activeThemeData.btnColor || "#18181b";
+            const loadedBtnTextColor = activeThemeData.btnTextColor || "#fafafa";
+            const loadedTextColor = activeThemeData.textColor || "#fafafa";
+            const loadedFontFamily = activeThemeData.fontFamily || "Geist";
 
             const matchingPreset = findMatchingPreset(activeThemeData);
-            if (matchingPreset) {
-              setSelectedThemeId(matchingPreset.id);
-              setIsCustomMode(false);
-            } else {
-              setSelectedThemeId("custom");
-              setIsCustomMode(true);
-            }
+            const snap: AppearanceSnapshot = {
+              username: nextUsername,
+              displayName: nextDisplayName,
+              bio: nextBio,
+              avatarUrl: nextAvatar,
+              selectedThemeId: matchingPreset ? matchingPreset.id : "custom",
+              isCustomMode: !matchingPreset,
+              bgType: loadedBgType,
+              bgValue: loadedBgValue,
+              bgPattern: loadedPattern,
+              bgScrimOpacity: loadedScrim,
+              bgBlur: loadedBlur,
+              cardStyle: loadedCardStyle,
+              heroArtwork: loadedArtwork,
+              accentColor: loadedAccent,
+              particleEffect: loadedParticles,
+              titleEffect: loadedTitleFx,
+              heroStyle: loadedHeroStyle,
+              heroBannerUrl: loadedBannerUrl,
+              socialStyle: loadedSocialStyle,
+              scrollAutoActivate: loadedScrollActivate,
+              stickyMobileBar: loadedStickyBar,
+              layoutMode: loadedLayout,
+              enablePublicFilters: loadedFilters,
+              proWidgets: loadedWidgets,
+              btnRadius: loadedBtnRadius,
+              btnStyle: loadedBtnStyle,
+              btnColor: loadedBtnColor,
+              btnTextColor: loadedBtnTextColor,
+              textColor: loadedTextColor,
+              fontFamily: loadedFontFamily,
+              titleWeight: "font-semibold",
+            };
+
+            applySnapshot(snap);
+            setSavedSnapshot(snap);
+            setStudioSnapshot(cacheKey, {
+              profileId: p.id,
+              username: nextUsername,
+              displayName: nextDisplayName,
+              bio: nextBio,
+              avatarUrl: nextAvatar,
+              links: loadedLinks.length > 0 ? loadedLinks : undefined,
+              socialLinks: loadedSocials.length > 0 ? loadedSocials : undefined,
+              theme: {
+                bgType: loadedBgType,
+                bgValue: loadedBgValue,
+                bgPattern: loadedPattern,
+                bgScrimOpacity: loadedScrim,
+                bgBlur: loadedBlur,
+                cardStyle: loadedCardStyle,
+                heroArtwork: loadedArtwork === "none" ? null : loadedArtwork,
+                accentColor: loadedAccent,
+                particleEffect: loadedParticles,
+                titleEffect: loadedTitleFx,
+                heroStyle: loadedHeroStyle,
+                heroBannerUrl: loadedBannerUrl || null,
+                socialStyle: loadedSocialStyle,
+                scrollAutoActivate: loadedScrollActivate,
+                stickyMobileBar: loadedStickyBar,
+                layoutMode: loadedLayout,
+                enablePublicFilters: loadedFilters,
+                proWidgets: loadedWidgets,
+                btnRadius: loadedBtnRadius,
+                btnStyle: loadedBtnStyle,
+                btnColor: loadedBtnColor,
+                btnTextColor: loadedBtnTextColor,
+                textColor: loadedTextColor,
+                fontFamily: loadedFontFamily,
+              },
+            });
             return;
           }
         }
@@ -586,9 +834,10 @@ export default function StudioAppearancePage() {
         console.warn("Could not fetch profile from server:", err);
       }
 
-      // Scoped offline fallback strictly for targetUsername
       try {
-        const workspaceKey = targetUsername ? `onelink_studio_appearance_${targetUsername}` : null;
+        const workspaceKey = targetUsername
+          ? `onelink_studio_appearance_${targetUsername}`
+          : null;
         if (workspaceKey) {
           const stored = localStorage.getItem(workspaceKey);
           if (stored && isMounted) {
@@ -637,7 +886,6 @@ export default function StudioAppearancePage() {
     };
 
     const timer = setTimeout(loadData, 0);
-
     const handleWorkspaceChanged = () => {
       loadData();
     };
@@ -649,6 +897,11 @@ export default function StudioAppearancePage() {
       window.removeEventListener("workspace_changed", handleWorkspaceChanged);
     };
   }, [router]);
+
+  const markCustomEdited = () => {
+    setIsCustomMode(true);
+    setSelectedThemeId("custom");
+  };
 
   const handleSelectPreset = (preset: ThemePreset) => {
     const nextPattern = preset.bgPattern ?? "MINIMAL";
@@ -686,58 +939,30 @@ export default function StudioAppearancePage() {
     setBtnTextColor(preset.btnTextColor);
     setTextColor(preset.textColor);
     setFontFamily(preset.fontFamily);
+  };
 
-    if (username) {
-      try {
-        localStorage.setItem(
-          `onelink_studio_appearance_${username}`,
-          JSON.stringify({
-            selectedThemeId: preset.id,
-            isCustomMode: false,
-            bgType: preset.bgType,
-            bgValue: preset.bgValue,
-            bgPattern: nextPattern,
-            bgScrimOpacity,
-            bgBlur: preset.bgType === "IMAGE" ? bgBlur : 0,
-            cardStyle: nextCardStyle,
-            heroArtwork: "none",
-            accentColor: nextAccent,
-            particleEffect: nextParticle,
-            titleEffect: nextTitleFx,
-            heroStyle: nextHeroStyle,
-            heroBannerUrl: nextHeroBanner,
-            socialStyle: nextSocialStyle,
-            scrollAutoActivate: nextScrollActivate,
-            stickyMobileBar: nextStickyBar,
-            proWidgets,
-            btnRadius: preset.btnRadius,
-            btnStyle: preset.btnStyle,
-            btnColor: preset.btnColor,
-            btnTextColor: preset.btnTextColor,
-            textColor: preset.textColor,
-            fontFamily: preset.fontFamily,
-          })
-        );
-      } catch {
-        // Ignore
-      }
-    }
+  const handleApplyMonochromeNoir = () => {
+    setBgType("SOLID");
+    setBgValue("#09090b");
+    setTextColor("#fafafa");
+    setAccentColor("#fafafa");
+    setBtnColor("#121215");
+    setBtnTextColor("#fafafa");
+    markCustomEdited();
   };
 
   const handleBtnColorChange = (newColor: string) => {
     setBtnColor(newColor);
-    const currentPreset = THEME_PRESETS.find((p) => p.id === selectedThemeId);
-    if (!currentPreset || currentPreset.btnColor.toLowerCase() !== newColor.toLowerCase()) {
-      setIsCustomMode(true);
-      setSelectedThemeId("custom");
-    }
+    markCustomEdited();
   };
 
-  const handleCustomBgChange = (newBg: string, type: "SOLID" | "GRADIENT" | "IMAGE") => {
+  const handleCustomBgChange = (
+    newBg: string,
+    type: "SOLID" | "GRADIENT" | "IMAGE"
+  ) => {
     setBgType(type);
     setBgValue(newBg);
-    setIsCustomMode(true);
-    setSelectedThemeId("custom");
+    markCustomEdited();
   };
 
   const handleSave = async () => {
@@ -782,7 +1007,9 @@ export default function StudioAppearancePage() {
     };
 
     try {
-      const workspaceKey = cleanUser ? `onelink_studio_appearance_${cleanUser}` : "onelink_studio_appearance";
+      const workspaceKey = cleanUser
+        ? `onelink_studio_appearance_${cleanUser}`
+        : "onelink_studio_appearance";
       localStorage.setItem(workspaceKey, JSON.stringify(appearanceData));
       localStorage.removeItem("onelink_studio_appearance");
     } catch {
@@ -843,7 +1070,44 @@ export default function StudioAppearancePage() {
         fontFamily,
       });
       setInitialUsername(cleanUser);
+      setSavedSnapshot(currentSnapshot);
       setSaved(true);
+
+      const previewTheme: PhonePreviewTheme = {
+        bgType,
+        bgValue,
+        bgPattern,
+        bgScrimOpacity,
+        bgBlur,
+        cardStyle,
+        heroArtwork,
+        accentColor: safeAccent,
+        particleEffect,
+        titleEffect,
+        heroStyle,
+        heroBannerUrl: safeBannerUrl,
+        socialStyle,
+        scrollAutoActivate,
+        stickyMobileBar,
+        layoutMode,
+        enablePublicFilters,
+        proWidgets,
+        btnRadius,
+        btnStyle,
+        btnColor,
+        btnTextColor,
+        textColor,
+        fontFamily,
+      };
+      setStudioSnapshot(getActiveWorkspaceCacheKey(), {
+        profileId: activeProfileId,
+        username: cleanUser,
+        displayName,
+        bio,
+        avatarUrl,
+        theme: previewTheme,
+      });
+
       if (typeof window !== "undefined") {
         window.dispatchEvent(
           new CustomEvent("profile_updated", {
@@ -865,6 +1129,29 @@ export default function StudioAppearancePage() {
       setIsSaving(false);
     }
   };
+
+  const tabs: Array<{
+    id: StudioTabId;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    badge?: string;
+  }> = [
+    { id: "identity", label: "Identity", icon: User },
+    { id: "themes", label: "Themes & Canvas", icon: Palette },
+    {
+      id: "kinetic",
+      label: "Kinetic FX",
+      icon: Sparkles,
+      badge: activeFxCount > 0 ? String(activeFxCount) : undefined,
+    },
+    { id: "buttons", label: "Buttons & Type", icon: Shapes },
+    {
+      id: "layout",
+      label: "Layout & Widgets",
+      icon: LayoutGrid,
+      badge: activeWidgetCount > 0 ? String(activeWidgetCount) : undefined,
+    },
+  ];
 
   return (
     <main className="flex-1 w-full max-w-400 mx-auto flex flex-col lg:flex-row h-full min-h-0 overflow-hidden relative">
@@ -902,43 +1189,64 @@ export default function StudioAppearancePage() {
       <section
         className={`${
           mobileTab === "editor" ? "flex" : "hidden"
-        } lg:flex w-full lg:w-[60%] flex-col p-3.5 sm:p-8 lg:p-10 pb-24 sm:pb-8 h-full overflow-y-auto space-y-5 sm:space-y-8 custom-scrollbar`}
+        } lg:flex w-full lg:w-[60%] flex-col p-3.5 sm:p-7 lg:p-8 pb-24 sm:pb-8 h-full overflow-y-auto space-y-5 custom-scrollbar`}
       >
-        {/* Header with Inline Save Button */}
-        <div className="flex items-center justify-between gap-3 pb-3.5 sm:pb-6 border-b border-white/5">
+        {/* Header with Unsaved Indicator, Reset & Save */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/5">
           <div>
-            <h1 className="text-xl sm:text-3xl font-bold tracking-tight text-white">
-              <span className="sm:hidden">Appearance</span>
-              <span className="hidden sm:inline">Appearance &amp; Branding</span>
-            </h1>
-            <p className="hidden sm:block text-xs sm:text-sm text-zinc-400 mt-1">
-              Customize your profile theme, vanity handle, avatar, and typography
+            <div className="flex items-center gap-2.5">
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
+                <span className="sm:hidden">Appearance</span>
+                <span className="hidden sm:inline">Appearance Studio</span>
+              </h1>
+              {hasUnsavedChanges && (
+                <span className="px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/35 text-amber-300 text-[10px] font-mono font-semibold">
+                  Unsaved
+                </span>
+              )}
+            </div>
+            <p className="hidden sm:block text-xs text-zinc-400 mt-1">
+              Customize identity, canvas colors, Kinetic FX, typography, Bento layout &amp; Pro Widgets
             </p>
           </div>
 
-          <button
-            onClick={handleSave}
-            disabled={isSaving}
-            className="inline-flex items-center space-x-1.5 bg-white text-zinc-950 hover:bg-zinc-200 disabled:opacity-75 rounded-full px-3.5 py-1.5 sm:px-5 sm:py-2 text-xs sm:text-sm font-semibold transition-all active:scale-95 shadow-sm cursor-pointer shrink-0"
-          >
-            {isSaving ? (
-              <>
-                <div className="w-3.5 h-3.5 border-2 border-zinc-950 border-t-transparent rounded-full animate-spin" />
-                <span>Saving...</span>
-              </>
-            ) : saved ? (
-              <>
-                <Check className="w-4 h-4 text-emerald-600 stroke-3" />
-                <span>Saved!</span>
-              </>
-            ) : (
-              <>
-                <Save className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                <span>Save</span>
-                <span className="hidden sm:inline">Changes</span>
-              </>
+          <div className="flex items-center gap-2 shrink-0">
+            {hasUnsavedChanges && savedSnapshot && (
+              <button
+                type="button"
+                onClick={() => applySnapshot(savedSnapshot)}
+                className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white px-3 py-1.5 text-xs font-medium transition cursor-pointer"
+                title="Revert unsaved edits"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Reset</span>
+              </button>
             )}
-          </button>
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={isSaving}
+              className="inline-flex items-center space-x-1.5 bg-white text-zinc-950 hover:bg-zinc-200 disabled:opacity-75 rounded-full px-4 py-1.5 sm:px-5 sm:py-2 text-xs sm:text-sm font-semibold transition-all active:scale-95 shadow-sm cursor-pointer shrink-0"
+            >
+              {isSaving ? (
+                <>
+                  <div className="w-3.5 h-3.5 border-2 border-zinc-950 border-t-transparent rounded-full animate-spin" />
+                  <span>Saving...</span>
+                </>
+              ) : saved ? (
+                <>
+                  <Check className="w-4 h-4 text-emerald-600 stroke-3" />
+                  <span>Saved!</span>
+                </>
+              ) : (
+                <>
+                  <Save className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                  <span>Save</span>
+                  <span className="hidden sm:inline">Changes</span>
+                </>
+              )}
+            </button>
+          </div>
         </div>
 
         {saveError && (
@@ -948,1074 +1256,197 @@ export default function StudioAppearancePage() {
           </div>
         )}
 
-        {/* COMPACT SECTION JUMP BAR */}
+        {/* 5-TAB NAVIGATION BAR */}
         <nav
-          aria-label="Appearance sections"
-          className="sticky -top-3.5 sm:-top-8 lg:-top-10 z-20 -mx-1 px-1.5 py-2 bg-[#09090b]/85 backdrop-blur-md border-b border-white/5 flex items-center gap-1.5 overflow-x-auto custom-scrollbar"
+          aria-label="Appearance Studio tabs"
+          className="sticky -top-3.5 sm:-top-7 lg:-top-8 z-20 -mx-1 px-1.5 py-2 bg-[#09090b]/90 backdrop-blur-md border-b border-white/5 flex items-center gap-1.5 overflow-x-auto custom-scrollbar"
         >
-          {SECTION_JUMPS.map((jump) => (
-            <button
-              key={jump.id}
-              type="button"
-              onClick={() =>
-                document
-                  .getElementById(jump.id)
-                  ?.scrollIntoView({ behavior: "smooth", block: "start" })
-              }
-              className="px-3 py-1 rounded-full text-xs font-medium bg-zinc-900 border border-white/10 text-zinc-300 hover:text-white hover:border-white/25 transition-all cursor-pointer shrink-0"
-            >
-              {jump.label}
-            </button>
-          ))}
-        </nav>
-
-        {/* SECTION 1: PROFILE IDENTITY */}
-        <section
-          id="section-profile"
-          className="space-y-4 bg-zinc-900/60 rounded-2xl p-6 border border-white/5 select-none scroll-mt-24"
-        >
-          <div className="flex items-center justify-between border-b border-white/5 pb-3.5">
-            <div className="flex items-center space-x-2">
-              <User className="w-4 h-4 text-white" />
-              <h2 className="text-base font-semibold text-white tracking-tight">
-                Profile Identity
-              </h2>
-            </div>
-            <span className="text-[11px] font-mono uppercase text-zinc-400">
-              BIO, HANDLE &amp; AVATAR
-            </span>
-          </div>
-
-          <div className="flex flex-col sm:flex-row gap-5 items-start">
-            {/* Avatar Pill & Picker Trigger */}
-            <div className="flex flex-col items-center space-y-2 shrink-0">
-              <div className="relative group cursor-pointer" onClick={() => setShowAvatarPicker(!showAvatarPicker)}>
-                <div className="w-20 h-20 rounded-full p-0.5 ring-2 ring-white/20 hover:ring-white/50 bg-zinc-900 overflow-hidden transition-all shadow-md">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={avatarUrl?.trim() || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80"}
-                    alt="Avatar"
-                    className="w-full h-full object-cover rounded-full"
-                  />
-                </div>
-                <div className="absolute inset-0 rounded-full bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity text-white text-[10px] font-mono font-medium">
-                  Change
-                </div>
-              </div>
+          {tabs.map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
               <button
+                key={tab.id}
                 type="button"
-                onClick={() => setShowAvatarPicker(!showAvatarPicker)}
-                className="text-[11px] font-mono text-zinc-400 hover:text-white underline cursor-pointer"
-              >
-                {showAvatarPicker ? "Close Picker" : "Change Avatar"}
-              </button>
-            </div>
-
-            {/* Inputs */}
-            <div className="flex-1 w-full space-y-3.5">
-              {/* Vanity Handle with Live Availability Status */}
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs font-mono uppercase text-zinc-400">
-                    Vanity Handle (your link)
-                  </label>
-                  {effectiveCheckingUsername && (
-                    <span className="text-[10px] font-mono text-zinc-400 flex items-center gap-1">
-                      <Loader2 className="w-2.5 h-2.5 animate-spin" />
-                      Checking...
-                    </span>
-                  )}
-                  {!effectiveCheckingUsername && effectiveUsernameStatus && (
-                    <span
-                      className={`text-[10px] font-mono flex items-center gap-1 ${
-                        effectiveUsernameStatus.available ? "text-emerald-400" : "text-rose-400"
-                      }`}
-                    >
-                      {effectiveUsernameStatus.available ? (
-                        <>
-                          <CheckCircle2 className="w-3 h-3" />
-                          Available
-                        </>
-                      ) : (
-                        <>
-                          <AlertCircle className="w-3 h-3" />
-                          {effectiveUsernameStatus.reason || "Taken"}
-                        </>
-                      )}
-                    </span>
-                  )}
-                </div>
-                <div className={`flex items-center rounded-xl bg-zinc-900 border px-3 py-2 text-xs sm:text-sm transition-all ${
-                  effectiveUsernameStatus && !effectiveUsernameStatus.available
-                    ? "border-rose-500/50 focus-within:border-rose-500"
-                    : effectiveUsernameStatus?.available
-                      ? "border-emerald-500/50 focus-within:border-emerald-500"
-                      : "border-white/10 focus-within:border-zinc-400"
-                }`}>
-                  <span className="text-zinc-500 font-mono">onelink.bio/</span>
-                  <input
-                    type="text"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, ""))}
-                    placeholder="yourhandle"
-                    className="w-full bg-transparent text-white font-mono pl-0.5 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-mono uppercase text-zinc-400 mb-1">
-                  Display Name
-                </label>
-                <input
-                  type="text"
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-xl bg-zinc-900 border border-white/10 text-white text-sm focus:outline-none focus:border-zinc-400"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-mono uppercase text-zinc-400 mb-1">
-                  Bio / Statement
-                </label>
-                <textarea
-                  value={bio}
-                  onChange={(e) => setBio(e.target.value)}
-                  rows={2}
-                  className="w-full px-3.5 py-2 rounded-xl bg-zinc-900 border border-white/10 text-white text-xs sm:text-sm focus:outline-none focus:border-zinc-400"
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Avatar Presets & Custom URL Popover */}
-          {showAvatarPicker && (
-            <div className="mt-4 p-4 rounded-xl bg-zinc-950/80 border border-white/10 space-y-3.5 animate-in fade-in duration-150">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-mono text-zinc-300 font-semibold uppercase">
-                  Choose Creator Avatar
-                </span>
-                <button
-                  onClick={() => setShowAvatarPicker(false)}
-                  className="text-zinc-400 hover:text-white"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-
-              {/* Grid of Presets */}
-              <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
-                {PRESET_AVATARS.map((av) => (
-                  <button
-                    key={av.id}
-                    type="button"
-                    onClick={() => {
-                      setAvatarUrl(av.url);
-                      setShowAvatarPicker(false);
-                    }}
-                    className={`relative p-1 rounded-xl border flex flex-col items-center gap-1 transition-all group ${
-                      avatarUrl === av.url
-                        ? "border-emerald-500 bg-emerald-500/10 shadow-sm"
-                        : "border-white/10 bg-zinc-900 hover:border-zinc-500"
-                    }`}
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={av.url}
-                      alt={av.label}
-                      className="w-12 h-12 rounded-lg object-cover"
-                    />
-                    <span className="text-[10px] text-zinc-400 font-mono truncate w-full text-center">
-                      {av.label}
-                    </span>
-                  </button>
-                ))}
-              </div>
-
-              {/* Custom Image URL Input */}
-              <div className="pt-2 border-t border-white/5 flex gap-2">
-                <input
-                  type="url"
-                  placeholder="Or paste any custom image URL (https://...)"
-                  value={customAvatarInput}
-                  onChange={(e) => setCustomAvatarInput(e.target.value)}
-                  className="flex-1 px-3 py-1.5 rounded-lg bg-zinc-900 border border-white/10 text-xs text-white focus:outline-none focus:border-zinc-400 font-mono"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (customAvatarInput.trim()) {
-                      setAvatarUrl(customAvatarInput.trim());
-                      setCustomAvatarInput("");
-                      setShowAvatarPicker(false);
-                    }
-                  }}
-                  className="px-3 py-1.5 rounded-lg bg-white text-zinc-950 text-xs font-semibold hover:bg-zinc-200 transition-all cursor-pointer shrink-0"
-                >
-                  Apply
-                </button>
-              </div>
-            </div>
-          )}
-        </section>
-
-        {/* SECTION 2: CURATED THEMES */}
-        <section
-          id="section-themes"
-          className="space-y-4 bg-zinc-900/60 rounded-2xl p-6 border border-white/5 select-none scroll-mt-24"
-        >
-          <div className="flex items-center justify-between border-b border-white/5 pb-3.5">
-            <div className="flex items-center space-x-2">
-              <Palette className="w-4 h-4 text-white" />
-              <h2 className="text-base font-semibold text-white tracking-tight">
-                Curated Themes
-              </h2>
-            </div>
-            <span className="text-[11px] font-mono uppercase text-zinc-400">
-              {THEME_PRESETS.length} PRESETS + CUSTOM
-            </span>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5 pt-1">
-            {THEME_PRESETS.map((preset) => (
-              <ThemePresetCard
-                key={preset.id}
-                preset={preset}
-                isSelected={!isCustomMode && selectedThemeId === preset.id}
-                onSelect={handleSelectPreset}
-              />
-            ))}
-
-            {/* Custom Theme Card (+ Create Custom) */}
-            <button
-              type="button"
-              onClick={() => {
-                setIsCustomMode(true);
-                setSelectedThemeId("custom");
-              }}
-              className={`tactile-card relative p-3.5 rounded-xl border flex flex-col items-center justify-center h-36 cursor-pointer text-center gap-2 group transition-all select-none ${
-                isCustomMode
-                  ? "bg-zinc-800 ring-2 ring-white border-white text-white"
-                  : "bg-zinc-900/80 border-dashed border-zinc-700 hover:border-zinc-500 text-zinc-400 hover:text-white"
-              }`}
-            >
-              <div className="w-8 h-8 rounded-full bg-zinc-800 border border-white/10 flex items-center justify-center group-hover:scale-105 transition-all">
-                <Sliders className="w-4 h-4 text-white" />
-              </div>
-              <span className="text-xs font-medium">Custom Preset</span>
-              <span className="text-[10px] font-mono text-zinc-500">
-                {isCustomMode ? "Active" : "Click to edit"}
-              </span>
-            </button>
-          </div>
-
-          {/* Custom Theme Editor Drawer when in custom mode */}
-          {isCustomMode && (
-            <div className="mt-4 p-4 rounded-xl bg-zinc-900 border border-white/10 space-y-4 animate-in fade-in">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-mono font-semibold text-white">
-                  CUSTOM BACKGROUND STYLING
-                </span>
-                <div className="flex items-center space-x-1.5 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setBgType("SOLID");
-                      if (!bgValue.startsWith("#")) setBgValue("#09090b");
-                    }}
-                    className={`px-2.5 py-1 rounded-full cursor-pointer transition-colors ${
-                      bgType === "SOLID"
-                        ? "bg-white text-black font-semibold"
-                        : "text-zinc-400 hover:text-white"
-                    }`}
-                  >
-                    Solid Color
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setBgType("GRADIENT");
-                      if (!bgValue.includes("gradient")) {
-                        setBgValue("linear-gradient(135deg, #18181b 0%, #09090b 100%)");
-                      }
-                    }}
-                    className={`px-2.5 py-1 rounded-full cursor-pointer transition-colors ${
-                      bgType === "GRADIENT"
-                        ? "bg-white text-black font-semibold"
-                        : "text-zinc-400 hover:text-white"
-                    }`}
-                  >
-                    Gradient
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setBgType("IMAGE");
-                      setTextColor("#fafafa");
-                      if (!bgValue.startsWith("http")) {
-                        setBgValue(WALLPAPER_PRESETS[0].url);
-                      }
-                    }}
-                    className={`px-2.5 py-1 rounded-full cursor-pointer transition-colors ${
-                      bgType === "IMAGE"
-                        ? "bg-white text-black font-semibold"
-                        : "text-zinc-400 hover:text-white"
-                    }`}
-                  >
-                    Image URL
-                  </button>
-                </div>
-              </div>
-
-              {bgType === "IMAGE" && (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-mono text-zinc-400">
-                      Zero-Storage Wallpapers (External URL + Auto Dark Scrim)
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                    {WALLPAPER_PRESETS.map((wp) => (
-                      <button
-                        key={wp.id}
-                        type="button"
-                        onClick={() => {
-                          setBgType("IMAGE");
-                          setBgValue(wp.url);
-                          setTextColor("#fafafa");
-                        }}
-                        className={`relative h-14 rounded-lg overflow-hidden border transition-all cursor-pointer group ${
-                          bgValue === wp.url
-                            ? "border-white ring-2 ring-white/40"
-                            : "border-white/10 hover:border-zinc-500"
-                        }`}
-                      >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={wp.url}
-                          alt={wp.label}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                        />
-                        <span className="absolute inset-x-0 bottom-0 bg-black/70 px-1 py-0.5 text-[9px] font-mono text-white truncate">
-                          {wp.label}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div className="flex flex-wrap items-center gap-3">
-                <label className="text-xs text-zinc-400 shrink-0">
-                  {bgType === "IMAGE" ? "Wallpaper URL:" : "Background Value:"}
-                </label>
-                <input
-                  type={bgType === "IMAGE" ? "url" : "text"}
-                  value={bgValue}
-                  placeholder={bgType === "IMAGE" ? "https://images.unsplash.com/..." : "#09090b"}
-                  onChange={(e) => handleCustomBgChange(e.target.value, bgType)}
-                  className="flex-1 min-w-44 px-3 py-1.5 rounded-lg bg-zinc-950 border border-white/10 text-xs font-mono text-white"
-                />
-                {bgType !== "IMAGE" && (
-                  <input
-                    type="color"
-                    value={bgValue.startsWith("#") ? bgValue : "#09090b"}
-                    onChange={(e) => {
-                      handleCustomBgChange(e.target.value, "SOLID");
-                    }}
-                    className="w-8 h-8 rounded bg-transparent cursor-pointer border border-white/10"
-                    title="Pick solid background color"
-                  />
-                )}
-              </div>
-
-              <div className="flex items-center justify-between pt-2 border-t border-white/5">
-                <span className="text-xs text-zinc-400">Page Heading &amp; Bio Text Color:</span>
-                <div className="flex items-center space-x-2">
-                  <button
-                    type="button"
-                    onClick={() => setTextColor("#fafafa")}
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-medium border cursor-pointer ${
-                      textColor.toLowerCase() === "#fafafa" || textColor.toLowerCase() === "#ffffff"
-                        ? "bg-white text-black border-white"
-                        : "bg-zinc-950 text-zinc-300 border-white/10"
-                    }`}
-                  >
-                    Light
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTextColor("#09090b")}
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-medium border cursor-pointer ${
-                      textColor.toLowerCase() === "#09090b" || textColor.toLowerCase() === "#0f172a"
-                        ? "bg-white text-black border-white"
-                        : "bg-zinc-950 text-zinc-300 border-white/10"
-                    }`}
-                  >
-                    Dark
-                  </button>
-                  <input
-                    type="color"
-                    value={textColor.startsWith("#") ? textColor : "#fafafa"}
-                    onChange={(e) => setTextColor(e.target.value)}
-                    className="w-7 h-7 rounded bg-transparent cursor-pointer border border-white/10"
-                    title="Custom Page Text Color"
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-        </section>
-
-        {/* SECTION 2.5: ATMOSPHERE, SUBSTRATES & HERO ARTWORK */}
-        <section
-          id="section-atmosphere"
-          className="space-y-6 bg-zinc-900/60 rounded-2xl p-6 border border-white/5 select-none scroll-mt-24"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/5 pb-3.5">
-            <div className="flex items-center space-x-2">
-              <Layers className="w-4 h-4 text-white" />
-              <h2 className="text-base font-semibold text-white tracking-tight">
-                Atmosphere, Substrates &amp; Hero Artwork
-              </h2>
-            </div>
-            <span className="text-[11px] font-mono uppercase text-zinc-400">
-              {isProOrHigher ? "PRO STUDIO UNLOCKED" : "SUBSTRATES & SVG BANNER"}
-            </span>
-          </div>
-
-          {/* Procedural Substrates */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-mono uppercase text-zinc-400">
-                Procedural Background Substrate
-              </label>
-              <span className="text-[10px] font-mono text-zinc-500">
-                Zero external assets · Pure CSS
-              </span>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-              {SUBSTRATE_PATTERNS.map((pat) => {
-                const isSelected = bgPattern === pat.id;
-                const swatchLayers = getSubstrateBackgroundLayers({
-                  bgType,
-                  bgValue,
-                  bgPattern: pat.id,
-                  accentColor,
-                  btnColor,
-                });
-                return (
-                  <button
-                    key={pat.id}
-                    type="button"
-                    onClick={() => setBgPattern(pat.id)}
-                    className={`tactile-card relative overflow-hidden rounded-xl p-2.5 text-left transition-all cursor-pointer border flex flex-col justify-between h-24 ${
-                      isSelected
-                        ? "border-white ring-2 ring-white/40"
-                        : "border-white/10 hover:border-zinc-500"
-                    }`}
-                    style={swatchLayers.containerStyle}
-                  >
-                    {swatchLayers.patternStyle && (
-                      <div
-                        aria-hidden="true"
-                        className="absolute inset-0 pointer-events-none"
-                        style={swatchLayers.patternStyle}
-                      />
-                    )}
-                    <div className="relative z-10 flex items-center justify-between">
-                      {pat.isPro && !isProOrHigher ? (
-                        <span className="px-1.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/30 text-amber-300 text-[9px] font-mono uppercase font-bold">
-                          PRO
-                        </span>
-                      ) : (
-                        <span />
-                      )}
-                      {isSelected && (
-                        <span className="w-4 h-4 rounded-full bg-white text-zinc-950 flex items-center justify-center">
-                          <Check className="w-2.5 h-2.5 stroke-3" />
-                        </span>
-                      )}
-                    </div>
-                    <div className="relative z-10 bg-black/55 backdrop-blur-xs rounded-lg px-2 py-1 border border-white/10">
-                      <p className="text-[11px] font-semibold text-white truncate">
-                        {pat.label}
-                      </p>
-                      <p className="text-[9px] text-zinc-400 truncate">
-                        {pat.description}
-                      </p>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Substrate Accent Color + Optional Wallpaper Controls */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1 border-t border-white/5">
-            <div className="space-y-2 pt-2">
-              <label className="text-xs font-mono uppercase text-zinc-400">
-                Substrate &amp; Artwork Accent
-              </label>
-              <div className="flex items-center space-x-2">
-                <div className="flex items-center space-x-1.5 flex-wrap gap-y-1.5">
-                  {ACCENT_SWATCHES.map((swatch) => (
-                    <button
-                      key={swatch}
-                      type="button"
-                      onClick={() => setAccentColor(swatch)}
-                      className={`w-6 h-6 rounded-full border transition-transform cursor-pointer ${
-                        accentColor.toLowerCase() === swatch.toLowerCase()
-                          ? "ring-2 ring-white scale-110 border-black"
-                          : "border-white/15 hover:scale-105"
-                      }`}
-                      style={{ backgroundColor: swatch }}
-                      title={swatch}
-                    />
-                  ))}
-                </div>
-                <input
-                  type="color"
-                  value={normalizeHex6(accentColor)}
-                  onChange={(e) => setAccentColor(e.target.value)}
-                  className="w-7 h-7 rounded-lg bg-transparent cursor-pointer border border-white/10"
-                  title="Custom Accent Color"
-                />
-                <span className="text-[11px] font-mono text-zinc-400">
-                  {normalizeHex6(accentColor)}
-                </span>
-              </div>
-            </div>
-
-            {bgType === "IMAGE" && (
-              <div className="space-y-3 pt-2">
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between text-xs font-mono">
-                    <span className="uppercase text-zinc-400">Wallpaper Scrim</span>
-                    <span className="text-white">{bgScrimOpacity}%</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={95}
-                    value={bgScrimOpacity}
-                    onChange={(e) => setBgScrimOpacity(Number(e.target.value))}
-                    className="w-full accent-white cursor-pointer"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between text-xs font-mono">
-                    <span className="uppercase text-zinc-400">Backdrop Blur</span>
-                    <span className="text-white">{bgBlur}px</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={24}
-                    value={bgBlur}
-                    onChange={(e) => setBgBlur(Number(e.target.value))}
-                    className="w-full accent-white cursor-pointer"
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Reactive SVG Hero Artwork */}
-          <div className="space-y-2.5 pt-2 border-t border-white/5">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-mono uppercase text-zinc-400 flex items-center gap-1.5">
-                <ImageIcon className="w-3.5 h-3.5 text-zinc-400" />
-                <span>Reactive Header Vector Banner</span>
-              </label>
-              <span className="text-[10px] font-mono text-zinc-500">
-                Adapts live to theme accent &amp; surface
-              </span>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-              {HERO_ARTWORK_OPTIONS.map((opt) => {
-                const isSelected = heroArtwork === opt.id;
-                const isLightSurface =
-                  bgType !== "IMAGE" && isLightColor(bgValue);
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setHeroArtwork(opt.id)}
-                    className={`tactile-card rounded-xl p-2.5 border text-left transition-all cursor-pointer flex flex-col gap-2 ${
-                      isSelected
-                        ? "bg-zinc-800/90 border-white ring-2 ring-white/40"
-                        : "bg-zinc-950/60 border-white/10 hover:border-zinc-500"
-                    }`}
-                  >
-                    {opt.id === "none" ? (
-                      <div className="w-full h-11 rounded-lg border border-dashed border-white/15 bg-zinc-900/70 flex items-center justify-center text-[10px] font-mono text-zinc-500">
-                        Clean Avatar Only
-                      </div>
-                    ) : (
-                      <HeroArtworkBanner
-                        compact
-                        uid={`thumb-${opt.id}`}
-                        artworkId={opt.id}
-                        accentColor={accentColor}
-                        secondaryColor={textColor}
-                        isLight={isLightSurface}
-                        className="w-full h-11 rounded-lg border border-white/10"
-                      />
-                    )}
-                    <div className="flex items-center justify-between gap-1">
-                      <div className="min-w-0">
-                        <p className="text-xs font-medium text-white truncate">
-                          {opt.label}
-                        </p>
-                        <p className="text-[10px] text-zinc-500 truncate">
-                          {opt.category}
-                        </p>
-                      </div>
-                      {opt.id !== "none" && !isProOrHigher && (
-                        <span className="px-1.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-300 text-[9px] font-mono uppercase font-bold shrink-0">
-                          PRO
-                        </span>
-                      )}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-
-        {/* SECTION 2.75: KINETIC SLASH & MODULAR FX LAB */}
-        <section
-          id="section-kinetic"
-          className="space-y-6 bg-zinc-900/60 rounded-2xl p-6 border border-white/5 select-none scroll-mt-24"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/5 pb-3.5">
-            <div className="flex items-center space-x-2">
-              <Sparkles className="w-4 h-4 text-white" />
-              <h2 className="text-base font-semibold text-white tracking-tight">
-                Kinetic Slash &amp; Modular FX Lab
-              </h2>
-            </div>
-            <span className="text-[11px] font-mono uppercase text-zinc-400">
-              {isProOrHigher ? "PRO FX UNLOCKED" : "MIXABLE FX MODULES · PRO"}
-            </span>
-          </div>
-
-          {/* 1-Click Starter Recipes */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-mono uppercase text-zinc-400">
-                1-Click Starter Recipes
-              </label>
-              <span className="text-[10px] font-mono text-zinc-500">
-                Populates controls · Customize any color or module freely
-              </span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              {KINETIC_STARTER_PRESETS.map((preset) => {
-                const isSelected = !isCustomMode && selectedThemeId === preset.id;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => handleSelectPreset(preset)}
-                    className={`tactile-card rounded-xl p-3 border text-left transition-all cursor-pointer flex items-center justify-between gap-2 ${
-                      isSelected
-                        ? "bg-zinc-800 border-white ring-2 ring-white/40"
-                        : "bg-zinc-950/60 border-white/10 hover:border-zinc-500"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span
-                        className="w-4 h-4 rounded-full border border-white/25 shrink-0"
-                        style={{ backgroundColor: preset.accentColor || "#10b981" }}
-                      />
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold text-white truncate">
-                          {preset.name}
-                        </p>
-                        <p className="text-[10px] text-zinc-500 truncate">
-                          Fill FX + Accent
-                        </p>
-                      </div>
-                    </div>
-                    {!isProOrHigher && (
-                      <span className="px-1.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-300 text-[9px] font-mono uppercase font-bold shrink-0">
-                        PRO
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Particles & Title Effect */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-white/5">
-            <div className="space-y-2">
-              <label className="text-xs font-mono uppercase text-zinc-400">
-                Ambient Particles Canvas
-              </label>
-              <div className="flex flex-wrap gap-1.5">
-                {PARTICLE_OPTIONS.map((opt) => {
-                  const active = particleEffect === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setParticleEffect(opt.id)}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1 border transition-all cursor-pointer ${
-                        active
-                          ? "bg-white text-zinc-950 border-white font-semibold"
-                          : "bg-zinc-950/70 border-white/10 text-zinc-300 hover:border-zinc-500"
-                      }`}
-                    >
-                      <span>{opt.label}</span>
-                      {opt.isPro && !isProOrHigher && !active && (
-                        <span className="text-[8px] font-mono text-amber-300 font-bold">
-                          PRO
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-xs font-mono uppercase text-zinc-400">
-                Title Effect Engine
-              </label>
-              <div className="flex flex-wrap gap-1.5">
-                {TITLE_FX_OPTIONS.map((opt) => {
-                  const active = titleEffect === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setTitleEffect(opt.id)}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1 border transition-all cursor-pointer ${
-                        active
-                          ? "bg-white text-zinc-950 border-white font-semibold"
-                          : "bg-zinc-950/70 border-white/10 text-zinc-300 hover:border-zinc-500"
-                      }`}
-                    >
-                      <span>{opt.label}</span>
-                      {opt.isPro && !isProOrHigher && !active && (
-                        <span className="text-[8px] font-mono text-amber-300 font-bold">
-                          PRO
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          {/* Hero Style & Social Chips Style */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-white/5">
-            <div className="space-y-2">
-              <label className="text-xs font-mono uppercase text-zinc-400">
-                Hero Header Mode
-              </label>
-              <div className="flex flex-wrap gap-1.5">
-                {HERO_STYLE_OPTIONS.map((opt) => {
-                  const active = heroStyle === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setHeroStyle(opt.id)}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1 border transition-all cursor-pointer ${
-                        active
-                          ? "bg-white text-zinc-950 border-white font-semibold"
-                          : "bg-zinc-950/70 border-white/10 text-zinc-300 hover:border-zinc-500"
-                      }`}
-                    >
-                      <span>{opt.label}</span>
-                      {opt.isPro && !isProOrHigher && !active && (
-                        <span className="text-[8px] font-mono text-amber-300 font-bold">
-                          PRO
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-xs font-mono uppercase text-zinc-400">
-                Social Icons Style
-              </label>
-              <div className="flex flex-wrap gap-1.5">
-                {SOCIAL_STYLE_OPTIONS.map((opt) => {
-                  const active = socialStyle === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setSocialStyle(opt.id)}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1 border transition-all cursor-pointer ${
-                        active
-                          ? "bg-white text-zinc-950 border-white font-semibold"
-                          : "bg-zinc-950/70 border-white/10 text-zinc-300 hover:border-zinc-500"
-                      }`}
-                    >
-                      <span>{opt.label}</span>
-                      {opt.isPro && !isProOrHigher && !active && (
-                        <span className="text-[8px] font-mono text-amber-300 font-bold">
-                          PRO
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          {/* Optional Hero Banner URL */}
-          {heroStyle === "FULL_BLEED" && (
-            <div className="p-3.5 rounded-xl bg-zinc-950/70 border border-white/10 space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="text-xs font-mono uppercase text-zinc-400">
-                  Full-Bleed Banner URL (Optional HTTPS)
-                </label>
-                <div className="flex flex-wrap gap-1.5">
-                  {WALLPAPER_PRESETS.slice(0, 3).map((wp) => (
-                    <button
-                      key={wp.id}
-                      type="button"
-                      onClick={() => setHeroBannerUrl(wp.url)}
-                      className="px-2 py-0.5 rounded bg-zinc-900 border border-white/10 text-[10px] font-mono text-zinc-300 hover:text-white cursor-pointer"
-                    >
-                      {wp.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <input
-                type="url"
-                value={heroBannerUrl}
-                onChange={(e) => setHeroBannerUrl(e.target.value)}
-                placeholder="Leave blank for accent radial mesh or paste https://..."
-                className="w-full px-3 py-1.5 rounded-lg bg-zinc-900 border border-white/10 text-xs font-mono text-white focus:outline-none focus:border-zinc-400"
-              />
-            </div>
-          )}
-
-          {/* Motion Switches */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-white/5">
-            <button
-              type="button"
-              onClick={() => setScrollAutoActivate((prev) => !prev)}
-              className={`rounded-xl p-3 border text-left flex items-center justify-between gap-3 transition-all cursor-pointer ${
-                scrollAutoActivate
-                  ? "bg-zinc-800 border-white/50 text-white"
-                  : "bg-zinc-950/60 border-white/10 text-zinc-300 hover:border-zinc-500"
-              }`}
-            >
-              <div>
-                <p className="text-xs font-semibold flex items-center gap-1.5">
-                  <span>Scroll Center Activation</span>
-                  {!isProOrHigher && (
-                    <span className="px-1.5 py-0.5 rounded bg-amber-400/15 border border-amber-400/30 text-amber-300 text-[8px] font-mono">
-                      PRO
-                    </span>
-                  )}
-                </p>
-                <p className="text-[10px] text-zinc-400 mt-0.5">
-                  Trigger Kinetic card wipe as cards cross screen center
-                </p>
-              </div>
-              <span
-                className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
-                  scrollAutoActivate
-                    ? "bg-emerald-500 text-zinc-950"
-                    : "bg-zinc-800 text-zinc-400"
+                onClick={() => setActiveTab(tab.id)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer shrink-0 border ${
+                  active
+                    ? "bg-white text-zinc-950 border-white font-semibold shadow-sm"
+                    : "bg-zinc-900/90 border-white/10 text-zinc-300 hover:text-white hover:border-white/25"
                 }`}
               >
-                {scrollAutoActivate ? "ON" : "OFF"}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setStickyMobileBar((prev) => !prev)}
-              className={`rounded-xl p-3 border text-left flex items-center justify-between gap-3 transition-all cursor-pointer ${
-                stickyMobileBar
-                  ? "bg-zinc-800 border-white/50 text-white"
-                  : "bg-zinc-950/60 border-white/10 text-zinc-300 hover:border-zinc-500"
-              }`}
-            >
-              <div>
-                <p className="text-xs font-semibold flex items-center gap-1.5">
-                  <span>Sticky Mobile Navbar</span>
-                  {!isProOrHigher && (
-                    <span className="px-1.5 py-0.5 rounded bg-amber-400/15 border border-amber-400/30 text-amber-300 text-[8px] font-mono">
-                      PRO
-                    </span>
-                  )}
-                </p>
-                <p className="text-[10px] text-zinc-400 mt-0.5">
-                  Reveal frosted mobile mini-bar once hero scrolls past 75%
-                </p>
-              </div>
-              <span
-                className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
-                  stickyMobileBar
-                    ? "bg-emerald-500 text-zinc-950"
-                    : "bg-zinc-800 text-zinc-400"
-                }`}
-              >
-                {stickyMobileBar ? "ON" : "OFF"}
-              </span>
-            </button>
-          </div>
-        </section>
-
-        {/* SECTION 2.7: PAGE LAYOUT & PUBLIC FILTERS */}
-        <section
-          id="section-layout"
-          className="scroll-mt-24 tactile-card p-5 rounded-2xl border border-white/10 bg-zinc-900/60 backdrop-blur-md space-y-4"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-semibold text-white flex items-center gap-2">
-                <LayoutGrid className="w-4 h-4 text-emerald-400" />
-                <span>Desktop Layout &amp; Public Filters</span>
-              </h2>
-              <p className="text-xs text-zinc-400 mt-0.5">
-                Choose how your creator page adapts on desktop and enable live visitor filtering
-              </p>
-            </div>
-            {!isProOrHigher && (
-              <span className="px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-300 text-[10px] font-mono font-semibold">
-                PRO+ Layouts
-              </span>
-            )}
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {LAYOUT_MODE_OPTIONS.map((opt) => {
-              const active = layoutMode === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setLayoutMode(opt.id)}
-                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
-                    active
-                      ? "bg-white text-zinc-950 border-white shadow-md"
-                      : "bg-zinc-950/70 border-white/10 text-zinc-200 hover:border-zinc-500"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold">{opt.label}</span>
-                    {opt.isPro && !isProOrHigher && (
-                      <span
-                        className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold ${
-                          active
-                            ? "bg-zinc-900 text-amber-300"
-                            : "bg-amber-400/15 text-amber-300 border border-amber-400/30"
-                        }`}
-                      >
-                        PRO
-                      </span>
-                    )}
-                  </div>
-                  <p
-                    className={`text-[11px] mt-1 ${
-                      active ? "text-zinc-700" : "text-zinc-400"
+                <Icon className="w-3.5 h-3.5" />
+                <span>{tab.label}</span>
+                {tab.badge && (
+                  <span
+                    className={`px-1.5 py-0.2 rounded-full text-[9px] font-mono font-bold ${
+                      active
+                        ? "bg-zinc-950 text-white"
+                        : "bg-white/10 text-zinc-200"
                     }`}
                   >
-                    {opt.description}
-                  </p>
-                </button>
-              );
-            })}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setEnablePublicFilters((prev) => !prev)}
-            className={`w-full rounded-xl p-3 border text-left flex items-center justify-between gap-3 transition-all cursor-pointer ${
-              enablePublicFilters
-                ? "bg-zinc-800 border-white/50 text-white"
-                : "bg-zinc-950/60 border-white/10 text-zinc-300 hover:border-zinc-500"
-            }`}
-          >
-            <div>
-              <p className="text-xs font-semibold flex items-center gap-1.5">
-                <span>Visitor Search, Category &amp; HUB Filters</span>
-                {!isProOrHigher && (
-                  <span className="px-1.5 py-0.5 rounded bg-amber-400/15 border border-amber-400/30 text-amber-300 text-[8px] font-mono">
-                    PRO
+                    {tab.badge}
                   </span>
                 )}
-              </p>
-              <p className="text-[10px] text-zinc-400 mt-0.5">
-                Display a live search bar, topic pills, and HUB format toggle above your public links
-              </p>
-            </div>
-            <span
-              className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
-                enablePublicFilters
-                  ? "bg-emerald-500 text-zinc-950"
-                  : "bg-zinc-800 text-zinc-400"
-              }`}
-            >
-              {enablePublicFilters ? "ON" : "OFF"}
-            </span>
-          </button>
-        </section>
+              </button>
+            );
+          })}
+        </nav>
 
-        {/* SECTION 2.6: PRO WIDGETS SUITE */}
-        <ProWidgetsSection
-          value={proWidgets}
-          isProOrHigher={isProOrHigher}
-          accentColor={accentColor}
-          onChange={setProWidgets}
-        />
-
-        {/* SECTION 3: BUTTON GEOMETRY & STYLES */}
-        <ButtonGeometrySelector
-          btnRadius={btnRadius}
-          btnStyle={btnStyle}
-          btnColor={btnColor}
-          btnTextColor={btnTextColor}
-          pageBgColor={bgValue}
-          cardStyle={cardStyle}
-          accentColor={accentColor}
-          isProOrHigher={isProOrHigher}
-          onChangeRadius={setBtnRadius}
-          onChangeStyle={setBtnStyle}
-          onChangeColor={handleBtnColorChange}
-          onChangeTextColor={setBtnTextColor}
-          onChangeCardStyle={setCardStyle}
-        />
-
-        {/* SECTION 4: TYPOGRAPHY & FONT FAMILY */}
-        <div id="section-typography" className="scroll-mt-24">
-          <TypographySelector
-            fontFamily={fontFamily}
-            titleWeight={titleWeight}
-            onChangeFont={setFontFamily}
-            onChangeWeight={setTitleWeight}
+        {/* ACTIVE TAB PANEL */}
+        {activeTab === "identity" && (
+          <AppearanceIdentityTab
+            username={username}
+            displayName={displayName}
+            bio={bio}
+            avatarUrl={avatarUrl}
+            showAvatarPicker={showAvatarPicker}
+            customAvatarInput={customAvatarInput}
+            effectiveCheckingUsername={effectiveCheckingUsername}
+            effectiveUsernameStatus={effectiveUsernameStatus}
+            presetAvatars={PRESET_AVATARS}
+            onChangeUsername={setUsername}
+            onChangeDisplayName={setDisplayName}
+            onChangeBio={setBio}
+            onChangeAvatarUrl={setAvatarUrl}
+            onToggleAvatarPicker={() => setShowAvatarPicker((prev) => !prev)}
+            onCloseAvatarPicker={() => setShowAvatarPicker(false)}
+            onChangeCustomAvatarInput={setCustomAvatarInput}
           />
-        </div>
+        )}
 
-        {/* Tip Box */}
-        <div className="tactile-card p-4 rounded-xl border border-white/5 bg-zinc-900/40 flex items-center space-x-3">
-          <Sparkles className="w-4 h-4 text-emerald-400 shrink-0" />
-          <p className="text-xs text-zinc-400">
-            Themes automatically sync with your public URL (<code className="text-white">/{username}</code>) with high-contrast accessibility standards and dark-mode optimization.
-          </p>
-        </div>
+        {activeTab === "themes" && (
+          <AppearanceThemeTab
+            presets={THEME_PRESETS}
+            selectedThemeId={selectedThemeId}
+            isCustomMode={isCustomMode}
+            bgType={bgType}
+            bgValue={bgValue}
+            bgPattern={bgPattern}
+            bgScrimOpacity={bgScrimOpacity}
+            bgBlur={bgBlur}
+            textColor={textColor}
+            accentColor={accentColor}
+            btnColor={btnColor}
+            heroArtwork={heroArtwork}
+            isProOrHigher={isProOrHigher}
+            substratePatterns={SUBSTRATE_PATTERNS}
+            wallpaperPresets={WALLPAPER_PRESETS}
+            onSelectPreset={handleSelectPreset}
+            onApplyMonochromeNoir={handleApplyMonochromeNoir}
+            onChangeBgType={(t) => {
+              setBgType(t);
+              markCustomEdited();
+            }}
+            onChangeBgValue={handleCustomBgChange}
+            onChangeBgPattern={setBgPattern}
+            onChangeBgScrimOpacity={setBgScrimOpacity}
+            onChangeBgBlur={setBgBlur}
+            onChangeTextColor={(val) => {
+              setTextColor(val);
+              markCustomEdited();
+            }}
+            onChangeAccentColor={(val) => {
+              setAccentColor(normalizeHex6(val));
+              markCustomEdited();
+            }}
+            onChangeHeroArtwork={setHeroArtwork}
+          />
+        )}
+
+        {activeTab === "kinetic" && (
+          <AppearanceKineticTab
+            cardStyle={cardStyle}
+            accentColor={accentColor}
+            btnColor={btnColor}
+            btnTextColor={btnTextColor}
+            particleEffect={particleEffect}
+            titleEffect={titleEffect}
+            heroStyle={heroStyle}
+            heroBannerUrl={heroBannerUrl}
+            socialStyle={socialStyle}
+            scrollAutoActivate={scrollAutoActivate}
+            stickyMobileBar={stickyMobileBar}
+            selectedThemeId={selectedThemeId}
+            isCustomMode={isCustomMode}
+            isProOrHigher={isProOrHigher}
+            starterPresets={KINETIC_STARTER_PRESETS}
+            wallpaperPresets={WALLPAPER_PRESETS}
+            particleOptions={PARTICLE_OPTIONS}
+            titleFxOptions={TITLE_FX_OPTIONS}
+            heroStyleOptions={HERO_STYLE_OPTIONS}
+            socialStyleOptions={SOCIAL_STYLE_OPTIONS}
+            onToggleKineticCards={() =>
+              setCardStyle((prev) =>
+                prev === "KINETIC_SLASH" ? "DEFAULT" : "KINETIC_SLASH"
+              )
+            }
+            onSelectStarterPreset={handleSelectPreset}
+            onChangeAccentColor={(val) => {
+              setAccentColor(normalizeHex6(val));
+              markCustomEdited();
+            }}
+            onChangeBtnColor={handleBtnColorChange}
+            onChangeBtnTextColor={(val) => {
+              setBtnTextColor(val);
+              markCustomEdited();
+            }}
+            onChangeParticleEffect={setParticleEffect}
+            onChangeTitleEffect={setTitleEffect}
+            onChangeHeroStyle={setHeroStyle}
+            onChangeHeroBannerUrl={setHeroBannerUrl}
+            onChangeSocialStyle={setSocialStyle}
+            onToggleScrollAutoActivate={() => setScrollAutoActivate((p) => !p)}
+            onToggleStickyMobileBar={() => setStickyMobileBar((p) => !p)}
+          />
+        )}
+
+        {activeTab === "buttons" && (
+          <div className="space-y-6">
+            <ButtonGeometrySelector
+              btnRadius={btnRadius}
+              btnStyle={btnStyle}
+              btnColor={btnColor}
+              btnTextColor={btnTextColor}
+              pageBgColor={bgValue}
+              cardStyle={cardStyle}
+              accentColor={accentColor}
+              isProOrHigher={isProOrHigher}
+              onChangeRadius={setBtnRadius}
+              onChangeStyle={(s) => {
+                setBtnStyle(s);
+                markCustomEdited();
+              }}
+              onChangeColor={handleBtnColorChange}
+              onChangeTextColor={(c) => {
+                setBtnTextColor(c);
+                markCustomEdited();
+              }}
+              onChangeCardStyle={setCardStyle}
+            />
+
+            <TypographySelector
+              fontFamily={fontFamily}
+              titleWeight={titleWeight}
+              onChangeFont={setFontFamily}
+              onChangeWeight={setTitleWeight}
+            />
+          </div>
+        )}
+
+        {activeTab === "layout" && (
+          <AppearanceLayoutTab
+            layoutMode={layoutMode}
+            enablePublicFilters={enablePublicFilters}
+            layoutOptions={LAYOUT_MODE_OPTIONS}
+            proWidgets={proWidgets}
+            accentColor={accentColor}
+            isProOrHigher={isProOrHigher}
+            onChangeLayoutMode={setLayoutMode}
+            onTogglePublicFilters={() => setEnablePublicFilters((p) => !p)}
+            onChangeProWidgets={setProWidgets}
+          />
+        )}
       </section>
 
       {/* RIGHT 40% LIVE PREVIEW PANEL */}
@@ -2056,5 +1487,4 @@ export default function StudioAppearancePage() {
       />
     </main>
   );
-
 }

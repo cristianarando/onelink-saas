@@ -9,6 +9,7 @@ import {
   suggestAccessibleTextColor,
 } from "@/lib/theme-contrast";
 import { getSurfaceButtonStyle } from "@/lib/theme-engine";
+import { ColorControlField } from "./ColorControlField";
 
 export type ButtonSurfaceStyle = "FILLED" | "OUTLINE" | "SHADOW" | "ROUNDED" | "GLASS";
 
@@ -232,7 +233,7 @@ export function ButtonGeometrySelector({
               {isProOrHigher ? "PRO UNLOCKED" : "DEFAULT FREE · PRO OVERRIDES"}
             </span>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
             {CARD_SURFACE_OPTIONS.map((opt) => {
               const isSelected = cardStyle === opt.id;
               return (
@@ -261,74 +262,25 @@ export function ButtonGeometrySelector({
       )}
 
       {/* Button Colors Palette */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-        <div className="space-y-2">
-          <label className="text-xs font-mono uppercase text-zinc-400">
-            Button Fill Color
-          </label>
-          <div className="flex items-center space-x-2">
-            <div className="flex items-center space-x-1.5 flex-wrap gap-y-1.5">
-              {COLOR_PRESETS.map((color) => (
-                <button
-                  key={color}
-                  type="button"
-                  onClick={() => onChangeColor(color)}
-                  className={`w-6 h-6 rounded-full border transition-transform ${
-                    btnColor === color
-                      ? "ring-2 ring-white scale-110 border-black"
-                      : "border-white/10 hover:scale-105"
-                  }`}
-                  style={{ backgroundColor: color }}
-                  title={color}
-                />
-              ))}
-            </div>
-            <input
-              type="color"
-              value={btnColor.startsWith("#") ? btnColor : "#18181b"}
-              onChange={(e) => onChangeColor(e.target.value)}
-              className="w-7 h-7 rounded-lg bg-transparent cursor-pointer border border-white/10"
-              title="Custom Button Color"
-            />
-          </div>
-        </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 pt-2">
+        <ColorControlField
+          label="Button Fill Color"
+          value={btnColor}
+          fallbackHex="#18181b"
+          swatches={COLOR_PRESETS}
+          onChange={onChangeColor}
+        />
 
-        <div className="space-y-2">
-          <label className="text-xs font-mono uppercase text-zinc-400">
-            Button Text Color
-          </label>
-          <div className="flex items-center space-x-2">
-            <button
-              type="button"
-              onClick={() => onChangeTextColor("#ffffff")}
-              className={`px-3 py-1 rounded-full text-xs font-medium border ${
-                btnTextColor === "#ffffff"
-                  ? "bg-white text-black border-white"
-                  : "bg-zinc-900 text-zinc-300 border-white/10"
-              }`}
-            >
-              Light Text
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangeTextColor("#09090b")}
-              className={`px-3 py-1 rounded-full text-xs font-medium border ${
-                btnTextColor === "#09090b"
-                  ? "bg-white text-black border-white"
-                  : "bg-zinc-900 text-zinc-300 border-white/10"
-              }`}
-            >
-              Dark Text
-            </button>
-            <input
-              type="color"
-              value={btnTextColor}
-              onChange={(e) => onChangeTextColor(e.target.value)}
-              className="w-7 h-7 rounded-lg bg-transparent cursor-pointer border border-white/10"
-              title="Custom Text Color"
-            />
-          </div>
-        </div>
+        <ColorControlField
+          label="Button Text Color"
+          value={btnTextColor}
+          fallbackHex="#ffffff"
+          quickToggles={[
+            { label: "Light Text", value: "#ffffff" },
+            { label: "Dark Text", value: "#09090b" },
+          ]}
+          onChange={onChangeTextColor}
+        />
       </div>
     </section>
   );

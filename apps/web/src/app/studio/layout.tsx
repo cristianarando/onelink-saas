@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -35,6 +35,7 @@ import {
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { QrCodeModal } from "@/components/studio/QrCodeModal";
 import { CommandPalette } from "@/components/studio/CommandPalette";
+import { clearStudioSnapshots } from "@/lib/studio-cache";
 
 interface StudioLayoutProps {
   children: React.ReactNode;
@@ -75,8 +76,10 @@ export default function StudioLayout({ children }: StudioLayoutProps) {
   }, []);
 
   const [profileAvatarOverride, setProfileAvatarOverride] = useState<string | null>(null);
+  const lastFocusSyncRef = useRef<number>(0);
 
   const handleLogout = () => {
+    clearStudioSnapshots();
     clearAuthToken();
     localStorage.removeItem("onelink_active_workspace");
     router.push("/login");
@@ -107,6 +110,7 @@ export default function StudioLayout({ children }: StudioLayoutProps) {
   }, []);
 
   const handleSelectWorkspace = (collab: WorkspaceCollaboration | null) => {
+    clearStudioSnapshots();
     setActiveWorkspace(collab);
     setIsWorkspaceMenuOpen(false);
     if (collab) {
@@ -209,14 +213,21 @@ export default function StudioLayout({ children }: StudioLayoutProps) {
       void loadCollaborations();
     };
 
+    const handleFocus = () => {
+      const now = Date.now();
+      if (now - lastFocusSyncRef.current < 60_000) return;
+      lastFocusSyncRef.current = now;
+      handleUpdate();
+    };
+
     window.addEventListener("subscription_updated", handleUpdate);
-    window.addEventListener("focus", handleUpdate);
+    window.addEventListener("focus", handleFocus);
     window.addEventListener("collaboration_updated", handleUpdate);
     window.addEventListener("profile_updated", handleProfileUpdate);
     return () => {
       clearTimeout(timer);
       window.removeEventListener("subscription_updated", handleUpdate);
-      window.removeEventListener("focus", handleUpdate);
+      window.removeEventListener("focus", handleFocus);
       window.removeEventListener("collaboration_updated", handleUpdate);
       window.removeEventListener("profile_updated", handleProfileUpdate);
     };
