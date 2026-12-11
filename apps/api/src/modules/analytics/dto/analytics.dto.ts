@@ -25,6 +25,20 @@ export interface TimeSeriesPoint {
   clicks: number;
 }
 
+export interface HeatmapDayPoint {
+  date: string;
+  views: number;
+  clicks: number;
+  total: number;
+}
+
+export interface HourlyActivityPoint {
+  hour: number;
+  views: number;
+  clicks: number;
+  total: number;
+}
+
 export interface LinkPerformanceMetric {
   id: string;
   title: string;
@@ -55,6 +69,9 @@ export interface ProfileAnalyticsResponse {
     activeLinksCount: number;
   };
   timeSeries: TimeSeriesPoint[];
+  heatmap90d: HeatmapDayPoint[];
+  hourlyDistribution: HourlyActivityPoint[];
+  heatmapUnlocked: boolean;
   topLinks: LinkPerformanceMetric[];
   trafficSources: CategorizedMetric[];
   deviceBreakdown: CategorizedMetric[];

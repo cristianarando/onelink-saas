@@ -35,6 +35,7 @@ import type {
   HeroArtworkId,
   HeroStyle,
   ParticleEffect,
+  ProfileLayoutMode,
   SocialChipsStyle,
   TitleEffect,
 } from '@repo/shared';
@@ -84,6 +85,12 @@ export class UpdateCustomThemeDto {
 
   @ApiPropertyOptional({ example: false, default: false })
   stickyMobileBar?: boolean;
+
+  @ApiPropertyOptional({ example: 'CLASSIC', default: 'CLASSIC' })
+  layoutMode?: ProfileLayoutMode;
+
+  @ApiPropertyOptional({ example: false, default: false })
+  enablePublicFilters?: boolean;
 
   @ApiProperty({ enum: BtnStyle, default: BtnStyle.FILLED })
   btnStyle!: BtnStyle;

@@ -160,6 +160,14 @@ export const SocialChipsStyleEnum = z.enum([
 ]);
 export type SocialChipsStyle = z.infer<typeof SocialChipsStyleEnum>;
 
+export const ProfileLayoutModeEnum = z.enum([
+  'CLASSIC',
+  'BENTO',
+  'GROUPED',
+  'LIST',
+]);
+export type ProfileLayoutMode = z.infer<typeof ProfileLayoutModeEnum>;
+
 export const HeroArtworkEnum = z.enum([
   'none',
   'kerr-black-hole',
@@ -194,6 +202,8 @@ export const UpdateCustomThemeSchema = z
     socialStyle: SocialChipsStyleEnum.default('DEFAULT'),
     scrollAutoActivate: z.boolean().default(false),
     stickyMobileBar: z.boolean().default(false),
+    layoutMode: ProfileLayoutModeEnum.default('CLASSIC'),
+    enablePublicFilters: z.boolean().default(false),
     btnStyle: BtnStyleEnum.default('FILLED'),
     btnColor: z.string().min(1, 'Button color is required'),
     btnTextColor: z.string().min(1, 'Button text color is required'),
@@ -333,7 +343,232 @@ export type ReorderSocialLinksInput = z.infer<typeof ReorderSocialLinksSchema>;
 // Link Schemas
 // ============================================================================
 
-export const LinkTypeEnum = z.enum(['LINK', 'HEADER', 'DIVIDER', 'DONATION', 'NOTE', 'EMBED']);
+export const LinkTypeEnum = z.enum(['LINK', 'HEADER', 'DIVIDER', 'DONATION', 'NOTE', 'EMBED', 'HUB']);
+
+export const SmartRoutingDeviceEnum = z.enum(['mobile', 'desktop', 'tablet']);
+export type SmartRoutingDevice = z.infer<typeof SmartRoutingDeviceEnum>;
+
+export const SmartRoutingOsEnum = z.enum(['iOS', 'Android', 'Windows', 'macOS', 'Linux']);
+export type SmartRoutingOs = z.infer<typeof SmartRoutingOsEnum>;
+
+const CredentialFreeHttpUrlSchema = z
+  .string()
+  .trim()
+  .url('Must be a valid URL')
+  .refine((url) => {
+    try {
+      const parsed = new URL(url);
+      return (
+        (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+        !parsed.username &&
+        !parsed.password
+      );
+    } catch {
+      return false;
+    }
+  }, 'Only credential-free http:// or https:// URLs are allowed');
+
+export const SmartRoutingRuleSchema = z.object({
+  id: z.string().trim().min(1).max(64),
+  label: z.string().trim().max(80).nullable().optional(),
+  destinationUrl: CredentialFreeHttpUrlSchema,
+  countries: z
+    .array(
+      z
+        .string()
+        .trim()
+        .length(2)
+        .transform((code) => code.toUpperCase())
+    )
+    .max(50)
+    .optional(),
+  languages: z
+    .array(
+      z
+        .string()
+        .trim()
+        .min(2)
+        .max(16)
+        .transform((lang) => lang.toLowerCase())
+    )
+    .max(25)
+    .optional(),
+  devices: z.array(SmartRoutingDeviceEnum).max(3).optional(),
+  os: z.array(SmartRoutingOsEnum).max(5).optional(),
+});
+export type SmartRoutingRule = z.infer<typeof SmartRoutingRuleSchema>;
+
+export const SmartRoutingRulesSchema = z.array(SmartRoutingRuleSchema).max(12);
+
+export interface SmartRoutingContext {
+  country?: string | null;
+  acceptLanguage?: string | null;
+  language?: string | null;
+  device?: string | null;
+  os?: string | null;
+}
+
+/**
+ * Extracts ordered language preference groups (each `[fullTag, primarySubtag]`)
+ * sorted descending by RFC 9110 `q` quality weights.
+ */
+export function extractOrderedLanguagePreferences(
+  acceptLanguage?: string | null,
+  explicitLanguage?: string | null
+): string[][] {
+  const groups: string[][] = [];
+  const seenKeys = new Set<string>();
+
+  const pushTag = (rawTag: string) => {
+    const clean = rawTag.trim().toLowerCase();
+    if (!clean || clean === '*' || clean.length < 2) return;
+    if (!/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i.test(clean)) return;
+    const candidates = [clean];
+    const primary = clean.split('-')[0];
+    if (primary && primary.length >= 2 && primary !== clean) {
+      candidates.push(primary);
+    }
+    const key = candidates.join('|');
+    if (seenKeys.has(key)) return;
+    seenKeys.add(key);
+    groups.push(candidates);
+  };
+
+  if (acceptLanguage) {
+    const weighted = acceptLanguage
+      .split(',')
+      .map((entry, index) => {
+        const [rawTag = '', ...params] = entry.split(';');
+        const qParam = params.find((p) => p.trim().toLowerCase().startsWith('q='));
+        let q = 1;
+        if (qParam) {
+          const parsedQ = Number(qParam.split('=')[1]?.trim());
+          if (!Number.isNaN(parsedQ) && Number.isFinite(parsedQ)) {
+            q = Math.max(0, Math.min(1, parsedQ));
+          }
+        }
+        return { rawTag, q, index };
+      })
+      .filter((item) => item.q > 0)
+      .sort((a, b) => b.q - a.q || a.index - b.index);
+
+    for (const item of weighted) {
+      pushTag(item.rawTag);
+    }
+  }
+
+  if (explicitLanguage) {
+    pushTag(explicitLanguage);
+  }
+
+  return groups;
+}
+
+function isSafeRoutingDestination(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return (
+      (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+      !parsed.username &&
+      !parsed.password
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Pure deterministic smart-routing evaluator shared between NestJS redirect resolution
+ * and the Studio Live Simulator.
+ */
+export function evaluateSmartRouting(
+  rules: readonly SmartRoutingRule[] | null | undefined,
+  fallbackUrl: string,
+  context: SmartRoutingContext
+): { destinationUrl: string; matchedRule: SmartRoutingRule | null } {
+  if (!rules || rules.length === 0) {
+    return { destinationUrl: fallbackUrl, matchedRule: null };
+  }
+
+  const country = context.country?.trim().toUpperCase() || null;
+  const device = context.device?.trim().toLowerCase() || null;
+  const os = context.os?.trim().toLowerCase() || null;
+  const languageGroups = extractOrderedLanguagePreferences(
+    context.acceptLanguage,
+    context.language
+  );
+
+  for (const rule of rules) {
+    if (!isSafeRoutingDestination(rule.destinationUrl)) continue;
+
+    if (rule.countries && rule.countries.length > 0) {
+      if (!country || !rule.countries.includes(country)) continue;
+    }
+
+    if (rule.languages && rule.languages.length > 0) {
+      const normalizedTargets = rule.languages.map((l) => l.toLowerCase());
+      const matchesLanguage = languageGroups.some((group) =>
+        group.some((candidate) => normalizedTargets.includes(candidate))
+      );
+      if (!matchesLanguage) continue;
+    }
+
+    if (rule.devices && rule.devices.length > 0) {
+      if (!device || !rule.devices.some((d) => d.toLowerCase() === device)) continue;
+    }
+
+    if (rule.os && rule.os.length > 0) {
+      if (!os || !rule.os.some((entry) => entry.toLowerCase() === os)) continue;
+    }
+
+    return { destinationUrl: rule.destinationUrl, matchedRule: rule };
+  }
+
+  return { destinationUrl: fallbackUrl, matchedRule: null };
+}
+
+export const HubSubLinkSchema = z.object({
+  id: z.string().trim().min(1).max(40),
+  label: z.string().trim().min(1).max(80),
+  sublabel: z.string().trim().max(120).nullable().optional(),
+  url: CredentialFreeHttpUrlSchema,
+  variant: z.enum(['primary', 'secondary', 'outline']).default('secondary'),
+});
+export type HubSubLink = z.infer<typeof HubSubLinkSchema>;
+
+export const HubGalleryItemSchema = z.object({
+  id: z.string().trim().min(1).max(40),
+  imageUrl: CredentialFreeHttpUrlSchema,
+  caption: z.string().trim().max(160).nullable().optional(),
+});
+export type HubGalleryItem = z.infer<typeof HubGalleryItemSchema>;
+
+export const HubConfigSchema = z.object({
+  eyebrow: z.string().trim().max(60).nullable().optional(),
+  summary: z.string().trim().max(1200).nullable().optional(),
+  coverImageUrl: CredentialFreeHttpUrlSchema.nullable().optional(),
+  heroArtwork: HeroArtworkEnum.nullable().optional(),
+  codeTitle: z.string().trim().max(80).nullable().optional(),
+  codeLanguage: z.string().trim().max(24).nullable().optional(),
+  codeText: z.string().max(1500).nullable().optional(),
+  youtubeUrl: CredentialFreeHttpUrlSchema.nullable().optional(),
+  subLinks: z.array(HubSubLinkSchema).max(12).default([]),
+  gallery: z.array(HubGalleryItemSchema).max(8).default([]),
+});
+export type HubConfig = z.infer<typeof HubConfigSchema>;
+
+export const BulkLinkActionSchema = z.object({
+  linkIds: z.array(z.string().uuid()).min(1, 'Select at least one link').max(100),
+  action: z.enum(['ACTIVATE', 'PAUSE', 'DELETE']),
+});
+export type BulkLinkActionInput = z.infer<typeof BulkLinkActionSchema>;
+
+export const HealthCheckLinksSchema = z.object({
+  linkIds: z.array(z.string().uuid()).max(25).optional(),
+});
+export type HealthCheckLinksInput = z.infer<typeof HealthCheckLinksSchema>;
+
+const HUB_SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /**
  * Validates whether a raw string represents a valid internet web URL with a legitimate domain.
@@ -385,6 +620,29 @@ export const CreateLinkSchema = z
     badge: z.string().max(50).nullable().optional(),
     isActive: z.boolean().default(true),
     isFeatured: z.boolean().default(false),
+    category: z.string().trim().max(40).nullable().optional(),
+    tags: z
+      .array(
+        z
+          .string()
+          .trim()
+          .min(1)
+          .max(30)
+          .transform((t) => t.toLowerCase())
+      )
+      .max(10)
+      .default([]),
+    colSpan: z.union([z.literal(1), z.literal(2)]).default(1),
+    routingRules: SmartRoutingRulesSchema.nullable().optional(),
+    hubSlug: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(HUB_SLUG_REGEX, 'HUB slug can only contain lowercase letters, numbers, and hyphens')
+      .max(80)
+      .nullable()
+      .optional(),
+    hubConfig: HubConfigSchema.nullable().optional(),
     // Scheduling (Creator Pro)
     startsAt: z.string().datetime().nullable().optional(),
     expiresAt: z.string().datetime().nullable().optional(),
@@ -418,6 +676,29 @@ export const UpdateLinkSchema = z
     badge: z.string().max(50).nullable().optional(),
     isActive: z.boolean().optional(),
     isFeatured: z.boolean().optional(),
+    category: z.string().trim().max(40).nullable().optional(),
+    tags: z
+      .array(
+        z
+          .string()
+          .trim()
+          .min(1)
+          .max(30)
+          .transform((t) => t.toLowerCase())
+      )
+      .max(10)
+      .optional(),
+    colSpan: z.union([z.literal(1), z.literal(2)]).optional(),
+    routingRules: SmartRoutingRulesSchema.nullable().optional(),
+    hubSlug: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(HUB_SLUG_REGEX, 'HUB slug can only contain lowercase letters, numbers, and hyphens')
+      .max(80)
+      .nullable()
+      .optional(),
+    hubConfig: HubConfigSchema.nullable().optional(),
     startsAt: z.string().datetime().nullable().optional(),
     expiresAt: z.string().datetime().nullable().optional(),
     isPasswordProtected: z.boolean().optional(),
@@ -426,7 +707,7 @@ export const UpdateLinkSchema = z
   })
   .refine(
     (data) => {
-      if (data.type === 'HEADER' || data.type === 'DIVIDER' || data.type === 'NOTE') {
+      if (data.type === 'HEADER' || data.type === 'DIVIDER' || data.type === 'NOTE' || data.type === 'HUB') {
         return true;
       }
       if (
@@ -632,6 +913,11 @@ export interface PlanFeatures {
   analyticsExport: boolean;
   webhooks: boolean;
   teamSeats: number;
+  desktopBento: boolean;
+  maxRoutingRules: number;
+  hubLandings: boolean;
+  linkHealthMonitor: boolean;
+  heatmap90d: boolean;
 }
 
 export interface CanonicalPlan {
@@ -663,6 +949,11 @@ export const CANONICAL_PLANS: Record<'FREE' | 'PRO' | 'ENTERPRISE', CanonicalPla
       analyticsExport: false,
       webhooks: false,
       teamSeats: 1,
+      desktopBento: false,
+      maxRoutingRules: 0,
+      hubLandings: false,
+      linkHealthMonitor: false,
+      heatmap90d: false,
     },
   },
   PRO: {
@@ -684,6 +975,11 @@ export const CANONICAL_PLANS: Record<'FREE' | 'PRO' | 'ENTERPRISE', CanonicalPla
       analyticsExport: false,
       webhooks: false,
       teamSeats: 1,
+      desktopBento: true,
+      maxRoutingRules: 2,
+      hubLandings: false,
+      linkHealthMonitor: false,
+      heatmap90d: true,
     },
   },
   ENTERPRISE: {
@@ -705,6 +1001,11 @@ export const CANONICAL_PLANS: Record<'FREE' | 'PRO' | 'ENTERPRISE', CanonicalPla
       analyticsExport: true,
       webhooks: true,
       teamSeats: 5,
+      desktopBento: true,
+      maxRoutingRules: 12,
+      hubLandings: true,
+      linkHealthMonitor: true,
+      heatmap90d: true,
     },
   },
 };

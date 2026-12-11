@@ -78,6 +78,7 @@ describe('ProfileService', () => {
       },
       link: {
         findMany: jest.fn().mockResolvedValue([]),
+        findFirst: jest.fn(),
         create: jest.fn(),
         deleteMany: jest.fn(),
       },
@@ -574,6 +575,64 @@ describe('ProfileService', () => {
         user: { isBanned: false },
       });
       await expect(service.getSocialLinks(mockProfile.id)).rejects.toThrow(NotFoundException);
+    });
+
+    it('should persist layoutMode & enablePublicFilters for Pro and serve active public HUB while redacting PIN-protected HUBs', async () => {
+      prisma.profile.findUnique.mockResolvedValueOnce({
+        id: mockProfile.id,
+        userId: mockProfile.userId,
+        username: mockProfile.username,
+      });
+      prisma.user.findUnique.mockResolvedValue({ email: 'pro@example.com', role: 'CREATOR' });
+      prisma.subscription.findFirst.mockResolvedValue({
+        plan: { code: 'PRO', features: { customThemes: true } },
+      });
+      prisma.customTheme.upsert.mockImplementation(
+        ({ create }: { create: Record<string, unknown> }) => Promise.resolve(create),
+      );
+
+      const saved = await service.upsertCustomTheme(mockProfile.id, mockProfile.userId, {
+        bgType: 'SOLID',
+        bgValue: '#09090b',
+        layoutMode: 'BENTO',
+        enablePublicFilters: true,
+        btnStyle: 'FILLED',
+        btnColor: '#18181b',
+        btnTextColor: '#fafafa',
+        fontFamily: 'Geist',
+        textColor: '#fafafa',
+        btnRadius: 12,
+      });
+
+      expect(saved.layoutMode).toBe('BENTO');
+      expect(saved.enablePublicFilters).toBe(true);
+
+      prisma.profile.findUnique.mockResolvedValueOnce({
+        id: mockProfile.id,
+        username: 'alexrivera',
+        title: 'Alex',
+        bio: 'Bio',
+        avatarUrl: null,
+        isPublished: true,
+        theme: null,
+        customTheme: null,
+        socialLinks: [],
+        user: { isBanned: false, subscriptions: [] },
+      });
+      prisma.link.findFirst.mockResolvedValueOnce({
+        id: 'hub-1',
+        title: 'My Project HUB',
+        type: 'HUB',
+        hubSlug: 'my-project',
+        isPasswordProtected: true,
+        hubConfig: { summary: 'Secret sublinks', subLinks: [] },
+        startsAt: null,
+        expiresAt: null,
+      });
+
+      const res = await service.getPublicHub('alexrivera', 'my-project');
+      expect(res.hub.hubSlug).toBe('my-project');
+      expect(res.hub.hubConfig).toBeNull();
     });
   });
 });

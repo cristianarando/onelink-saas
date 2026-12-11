@@ -105,6 +105,12 @@ export class ProfileService {
             thumbnailUrl: true,
             badge: true,
             isFeatured: true,
+            category: true,
+            tags: true,
+            colSpan: true,
+            routingRules: true,
+            hubSlug: true,
+            hubConfig: true,
             startsAt: true,
             expiresAt: true,
             isPasswordProtected: true,
@@ -150,11 +156,21 @@ export class ProfileService {
       planCode === 'ENTERPRISE' ||
       Boolean((activeSub?.plan?.features as any)?.removeBranding);
 
-    // Redact URLs of password-protected links
-    const sanitizedLinks = profile.links.map((link) => ({
-      ...link,
-      url: link.isPasswordProtected ? null : link.url,
-    }));
+    // Redact URLs and protected HUB payloads of password-protected links
+    const sanitizedLinks = profile.links.map((link) => {
+      const hasSmartRouting =
+        !link.isPasswordProtected &&
+        Array.isArray(link.routingRules) &&
+        link.routingRules.length > 0;
+      const safeHubConfig = link.isPasswordProtected ? null : link.hubConfig;
+      const { routingRules: _rules, ...rest } = link;
+      return {
+        ...rest,
+        url: link.isPasswordProtected ? null : link.url,
+        hubConfig: safeHubConfig,
+        hasSmartRouting,
+      };
+    });
 
     const payload = {
       id: profile.id,
@@ -181,6 +197,116 @@ export class ProfileService {
     return {
       ...payload,
       links: this.filterActiveWindowLinks(sanitizedLinks),
+    };
+  }
+
+  /**
+   * Public HUB Micro-Landing resolution by vanity username and hubSlug.
+   */
+  async getPublicHub(username: string, hubSlug: string) {
+    const cleanUsername = username.toLowerCase().trim();
+    const cleanHubSlug = hubSlug.toLowerCase().trim();
+
+    const profile = await this.prisma.profile.findUnique({
+      where: { username: cleanUsername },
+      include: {
+        theme: true,
+        customTheme: true,
+        socialLinks: {
+          where: { isActive: true },
+          orderBy: { position: 'asc' },
+          select: {
+            id: true,
+            platform: true,
+            url: true,
+            position: true,
+          },
+        },
+        user: {
+          select: {
+            isBanned: true,
+            subscriptions: {
+              where: { status: 'ACTIVE' },
+              include: { plan: true },
+              take: 1,
+            },
+          },
+        },
+      },
+    });
+
+    if (!profile || profile.user.isBanned) {
+      throw new NotFoundException(`Profile @${cleanUsername} not found`);
+    }
+    if (!profile.isPublished) {
+      throw new NotFoundException(`PROFILE_UNPUBLISHED:@${cleanUsername}`);
+    }
+
+    const hub = await this.prisma.link.findFirst({
+      where: {
+        profileId: profile.id,
+        type: LinkType.HUB,
+        hubSlug: cleanHubSlug,
+        isActive: true,
+      },
+      select: {
+        id: true,
+        title: true,
+        url: true,
+        content: true,
+        type: true,
+        thumbnailUrl: true,
+        badge: true,
+        isFeatured: true,
+        category: true,
+        tags: true,
+        colSpan: true,
+        hubSlug: true,
+        hubConfig: true,
+        startsAt: true,
+        expiresAt: true,
+        isPasswordProtected: true,
+        isAgeRestricted: true,
+      },
+    });
+
+    if (!hub) {
+      throw new NotFoundException(`HUB /${cleanHubSlug} not found`);
+    }
+
+    const now = Date.now();
+    if (hub.startsAt && new Date(hub.startsAt).getTime() > now) {
+      throw new NotFoundException(`HUB /${cleanHubSlug} is not active yet`);
+    }
+    if (hub.expiresAt && new Date(hub.expiresAt).getTime() <= now) {
+      throw new NotFoundException(`HUB /${cleanHubSlug} has expired`);
+    }
+
+    const activeSub = profile.user.subscriptions?.[0];
+    const planCode = activeSub?.plan?.code || 'FREE';
+    const removeBranding =
+      planCode === 'PRO' ||
+      planCode === 'ENTERPRISE' ||
+      Boolean((activeSub?.plan?.features as any)?.removeBranding);
+
+    return {
+      profile: {
+        id: profile.id,
+        username: profile.username,
+        title: profile.title,
+        bio: profile.bio,
+        avatarUrl: profile.avatarUrl,
+        theme: profile.theme,
+        customTheme: profile.customTheme,
+        socialLinks: profile.socialLinks,
+        removeBranding,
+        planCode,
+      },
+      hub: {
+        ...hub,
+        url: hub.isPasswordProtected ? null : hub.url,
+        hubConfig: hub.isPasswordProtected ? null : hub.hubConfig,
+      },
     };
   }
 
@@ -245,6 +371,16 @@ export class ProfileService {
             isAgeRestricted: true,
             badge: true,
             isFeatured: true,
+            category: true,
+            tags: true,
+            colSpan: true,
+            routingRules: true,
+            hubSlug: true,
+            hubConfig: true,
+            healthStatus: true,
+            healthStatusCode: true,
+            healthLatencyMs: true,
+            healthCheckedAt: true,
             createdAt: true,
             updatedAt: true,
           },
@@ -295,6 +431,16 @@ export class ProfileService {
             isAgeRestricted: true,
             badge: true,
             isFeatured: true,
+            category: true,
+            tags: true,
+            colSpan: true,
+            routingRules: true,
+            hubSlug: true,
+            hubConfig: true,
+            healthStatus: true,
+            healthStatusCode: true,
+            healthLatencyMs: true,
+            healthCheckedAt: true,
             createdAt: true,
             updatedAt: true,
           },
@@ -444,7 +590,9 @@ export class ProfileService {
       Boolean(dto.heroBannerUrl?.trim()) ||
       (Boolean(dto.socialStyle) && dto.socialStyle !== 'DEFAULT') ||
       Boolean(dto.scrollAutoActivate) ||
-      Boolean(dto.stickyMobileBar);
+      Boolean(dto.stickyMobileBar) ||
+      (Boolean(dto.layoutMode) && dto.layoutMode !== 'CLASSIC') ||
+      Boolean(dto.enablePublicFilters);
     const isStandardPreset = Boolean(
       matchingPreset && !matchingPreset.isPro && !usesProAtmosphere,
     );
@@ -491,6 +639,8 @@ export class ProfileService {
       socialStyle: dto.socialStyle ?? 'DEFAULT',
       scrollAutoActivate: Boolean(dto.scrollAutoActivate),
       stickyMobileBar: Boolean(dto.stickyMobileBar),
+      layoutMode: dto.layoutMode ?? 'CLASSIC',
+      enablePublicFilters: Boolean(dto.enablePublicFilters),
       btnStyle: dto.btnStyle,
       btnColor: dto.btnColor,
       btnTextColor: dto.btnTextColor,

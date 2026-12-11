@@ -37,6 +37,18 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
       'ALTER TABLE "links" ADD COLUMN IF NOT EXISTS "password" VARCHAR(100)',
       'ALTER TABLE "links" ADD COLUMN IF NOT EXISTS "is_age_restricted" BOOLEAN DEFAULT false',
       'ALTER TABLE "links" ADD COLUMN IF NOT EXISTS "badge" VARCHAR(50)',
+      'ALTER TABLE "links" ADD COLUMN IF NOT EXISTS "category" VARCHAR(40)',
+      'ALTER TABLE "links" ADD COLUMN IF NOT EXISTS "tags" TEXT[] DEFAULT ARRAY[]::TEXT[]',
+      'ALTER TABLE "links" ADD COLUMN IF NOT EXISTS "col_span" INTEGER DEFAULT 1',
+      'ALTER TABLE "links" ADD COLUMN IF NOT EXISTS "routing_rules" JSONB',
+      'ALTER TABLE "links" ADD COLUMN IF NOT EXISTS "hub_slug" VARCHAR(80)',
+      'ALTER TABLE "links" ADD COLUMN IF NOT EXISTS "hub_config" JSONB',
+      'ALTER TABLE "links" ADD COLUMN IF NOT EXISTS "health_status" VARCHAR(20)',
+      'ALTER TABLE "links" ADD COLUMN IF NOT EXISTS "health_status_code" INTEGER',
+      'ALTER TABLE "links" ADD COLUMN IF NOT EXISTS "health_latency_ms" INTEGER',
+      'ALTER TABLE "links" ADD COLUMN IF NOT EXISTS "health_checked_at" TIMESTAMP(3)',
+      'ALTER TABLE "custom_themes" ADD COLUMN IF NOT EXISTS "layout_mode" VARCHAR(20) DEFAULT \'CLASSIC\'',
+      'ALTER TABLE "custom_themes" ADD COLUMN IF NOT EXISTS "enable_public_filters" BOOLEAN DEFAULT false',
       'ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "is_banned" BOOLEAN DEFAULT false',
       'ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "ban_reason" TEXT',
       'ALTER TABLE "profiles" ADD COLUMN IF NOT EXISTS "search_indexing" BOOLEAN DEFAULT true',
@@ -53,6 +65,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     const enums = [
       "ALTER TYPE \"LinkType\" ADD VALUE IF NOT EXISTS 'DONATION'",
       "ALTER TYPE \"LinkType\" ADD VALUE IF NOT EXISTS 'NOTE'",
+      "ALTER TYPE \"LinkType\" ADD VALUE IF NOT EXISTS 'HUB'",
     ];
 
     for (const sql of enums) {

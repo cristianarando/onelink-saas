@@ -6,6 +6,7 @@ import {
   Delete,
   Put,
   Param,
+  Query,
   Body,
   Req,
   ParseUUIDPipe,
@@ -20,6 +21,8 @@ import {
   ReorderLinksSchema,
   UnlockLinkSchema,
   ExtractUrlMetadataSchema,
+  BulkLinkActionSchema,
+  HealthCheckLinksSchema,
 } from '@repo/shared';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -31,6 +34,8 @@ import {
   UpdateLinkDto,
   ReorderLinksDto,
   ExtractUrlMetadataDto,
+  BulkLinkActionDto,
+  HealthCheckLinksDto,
 } from './dto/link.dto';
 
 export class UnlockLinkDto {
@@ -51,6 +56,51 @@ export class LinkController {
   @ApiResponse({ status: 200, description: 'Metadata returned safely' })
   async extractMetadata(@Body() dto: ExtractUrlMetadataDto) {
     return await this.linkService.extractMetadata(dto.url);
+  }
+
+  @Get('resolve/:linkId')
+  @ApiOperation({ summary: 'Resolve smart conditional routing target URL for a public link' })
+  @ApiResponse({ status: 200, description: 'Resolved routing destination' })
+  async resolveSmartRoute(
+    @Param('linkId', ParseUUIDPipe) linkId: string,
+    @Req() req: Request,
+    @Query('country') country?: string,
+    @Query('lang') lang?: string,
+    @Query('device') device?: string,
+    @Query('os') os?: string,
+  ) {
+    return await this.linkService.resolveSmartRoute(
+      linkId,
+      req.headers as Record<string, string | string[] | undefined>,
+      { country, lang, device, os },
+    );
+  }
+
+  @Post('profile/:profileId/bulk')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @UsePipes(new ZodValidationPipe(BulkLinkActionSchema))
+  @ApiOperation({ summary: 'Execute bulk action (activate, pause, delete) on profile links' })
+  async bulkAction(
+    @Param('profileId', ParseUUIDPipe) profileId: string,
+    @Body() dto: BulkLinkActionDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return await this.linkService.bulkAction(profileId, user.id, dto, user.role);
+  }
+
+  @Post('profile/:profileId/health-check')
+  @UseGuards(JwtAuthGuard, RateLimitGuard)
+  @RateLimit(6, 60)
+  @ApiBearerAuth()
+  @UsePipes(new ZodValidationPipe(HealthCheckLinksSchema))
+  @ApiOperation({ summary: 'Run SSRF-safe reachability & latency probes on profile links (Enterprise)' })
+  async runHealthCheck(
+    @Param('profileId', ParseUUIDPipe) profileId: string,
+    @Body() dto: HealthCheckLinksDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return await this.linkService.runHealthCheck(profileId, user.id, dto.linkIds, user.role);
   }
 
   @Post('profile/:profileId')

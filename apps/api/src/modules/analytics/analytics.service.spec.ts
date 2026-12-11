@@ -179,6 +179,9 @@ describe('AnalyticsService', () => {
       expect(result.metrics.ctr).toBe(25);
       expect(result.metrics.ctrGrowth).toBe(0);
       expect(result.timeSeries).toHaveLength(7);
+      expect(result.heatmap90d).toHaveLength(90);
+      expect(result.hourlyDistribution).toHaveLength(24);
+      expect(result.heatmapUnlocked).toBe(true);
       expect(result.topLinks).toHaveLength(1);
       expect(result.topLinks[0].title).toBe('My Video');
       expect(result.trafficSources[0].name).toBe('Instagram');
@@ -240,6 +243,9 @@ describe('AnalyticsService', () => {
       prismaService.subscription.findFirst.mockResolvedValueOnce(null);
       const nullSubRes = await service.getProfileAnalytics(mockProfileId, 90, 'CREATOR');
       expect(nullSubRes.period.days).toBe(7);
+      expect(nullSubRes.heatmapUnlocked).toBe(false);
+      expect(nullSubRes.heatmap90d).toHaveLength(90);
+      expect(nullSubRes.hourlyDistribution).toHaveLength(24);
     });
 
     it('should permit VIEWER collaborators in verifyOwnership and support Editor role weight', async () => {

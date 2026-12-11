@@ -45,6 +45,7 @@ enum LinkType {
   DONATION
   NOTE
   EMBED
+  HUB
 }
 
 enum BgType {
@@ -150,6 +151,16 @@ model Link {
   isAgeRestricted     Boolean      @default(false) @map("is_age_restricted")
   badge               String?      @db.VarChar(50)
   isFeatured          Boolean      @default(false) @map("is_featured")
+  category            String?      @db.VarChar(40)
+  tags                String[]     @default([])
+  colSpan             Int          @default(1) @map("col_span")
+  routingRules        Json?        @map("routing_rules")
+  hubSlug             String?      @map("hub_slug") @db.VarChar(80)
+  hubConfig           Json?        @map("hub_config")
+  healthStatus        String?      @map("health_status") @db.VarChar(20)
+  healthStatusCode    Int?         @map("health_status_code")
+  healthLatencyMs     Int?         @map("health_latency_ms")
+  healthCheckedAt     DateTime?    @map("health_checked_at")
   createdAt           DateTime     @default(now()) @map("created_at")
   updatedAt     DateTime     @updatedAt @map("updated_at")
 
@@ -157,6 +168,7 @@ model Link {
   clickEvents   ClickEvent[]
 
   @@index([profileId, position])
+  @@index([profileId, hubSlug])
   @@map("links")
 }
 
@@ -196,8 +208,10 @@ model CustomTheme {
   heroStyle      String   @default("COMPACT") @map("hero_style")
   heroBannerUrl  String?  @map("hero_banner_url")
   socialStyle    String   @default("DEFAULT") @map("social_style")
-  scrollAutoActivate Boolean @default(false) @map("scroll_auto_activate")
-  stickyMobileBar    Boolean @default(false) @map("sticky_mobile_bar")
+  scrollAutoActivate  Boolean @default(false) @map("scroll_auto_activate")
+  stickyMobileBar     Boolean @default(false) @map("sticky_mobile_bar")
+  layoutMode          String  @default("CLASSIC") @map("layout_mode") @db.VarChar(20)
+  enablePublicFilters Boolean @default(false) @map("enable_public_filters")
   btnStyle       BtnStyle @default(FILLED) @map("btn_style")
   btnColor       String   @map("btn_color")
   btnTextColor   String   @map("btn_text_color")

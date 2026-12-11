@@ -64,6 +64,19 @@ export class ProfileController {
     return await this.profileService.checkUsernameAvailability(username);
   }
 
+  @Get(':username/hub/:hubSlug')
+  @ApiOperation({
+    summary: 'Public HUB Micro-Landing: Resolves creator HUB block by username and hubSlug',
+  })
+  @ApiResponse({ status: 200, description: 'Public HUB payload returned' })
+  @ApiResponse({ status: 404, description: 'Profile or HUB not found' })
+  async getPublicHub(
+    @Param('username') username: string,
+    @Param('hubSlug') hubSlug: string,
+  ) {
+    return await this.profileService.getPublicHub(username, hubSlug);
+  }
+
   @Get(':username')
   @ApiOperation({
     summary: 'Public Profile Hot Path: Resolves creator page by vanity username (Redis cached)',

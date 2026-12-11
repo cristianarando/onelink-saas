@@ -8,6 +8,8 @@ import {
   TrackPageViewDto,
   ProfileAnalyticsResponse,
   TimeSeriesPoint,
+  HeatmapDayPoint,
+  HourlyActivityPoint,
   LinkPerformanceMetric,
   CategorizedMetric,
 } from './dto/analytics.dto';
@@ -224,9 +226,13 @@ export class AnalyticsService {
     }
 
     const days = Math.min(maxRetentionDays, Math.min(365, Math.max(1, requestedDays)));
+    const heatmapUnlocked = isPrivileged || maxRetentionDays >= 90;
+    const heatmapVisibleDays = isPrivileged ? 90 : Math.min(90, maxRetentionDays);
     const now = new Date();
     const currentStart = new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
     const previousStart = new Date(now.getTime() - days * 2 * 24 * 60 * 60 * 1000);
+    const heatmapStart = new Date(now.getTime() - (heatmapVisibleDays - 1) * 24 * 60 * 60 * 1000);
+    heatmapStart.setUTCHours(0, 0, 0, 0);
 
     const canAggregateInSql =
       typeof (this.prisma as any).$queryRaw === 'function' &&
@@ -239,6 +245,18 @@ export class AnalyticsService {
       const key = d.toISOString().split('T')[0];
       dateMap.set(key, { views: 0, clicks: 0 });
     }
+
+    const heatmapMap = new Map<string, { views: number; clicks: number }>();
+    for (let i = 89; i >= 0; i--) {
+      const d = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
+      const key = d.toISOString().split('T')[0];
+      heatmapMap.set(key, { views: 0, clicks: 0 });
+    }
+
+    const hourlyBuckets: Array<{ views: number; clicks: number }> = Array.from(
+      { length: 24 },
+      () => ({ views: 0, clicks: 0 }),
+    );
 
     let currentViews = 0;
     let previousViews = 0;
@@ -269,6 +287,10 @@ export class AnalyticsService {
         profileLinks,
         dailyViewsRows,
         dailyClicksRows,
+        heatmapViewsRows,
+        heatmapClicksRows,
+        hourlyViewsRows,
+        hourlyClicksRows,
         clicksByLinkRows,
         referrerGroups,
         deviceGroups,
@@ -300,6 +322,34 @@ export class AnalyticsService {
         `,
         (this.prisma as any).$queryRaw<Array<{ day: string; count: bigint | number }>>`
           SELECT TO_CHAR(DATE_TRUNC('day', "timestamp" AT TIME ZONE 'UTC'), 'YYYY-MM-DD') AS day,
+                 COUNT(*)::bigint AS count
+          FROM "click_events"
+          WHERE "profile_id" = ${profileId}::uuid AND "timestamp" >= ${currentStart}
+          GROUP BY 1
+        `,
+        (this.prisma as any).$queryRaw<Array<{ day: string; count: bigint | number }>>`
+          SELECT TO_CHAR(DATE_TRUNC('day', "timestamp" AT TIME ZONE 'UTC'), 'YYYY-MM-DD') AS day,
+                 COUNT(*)::bigint AS count
+          FROM "page_views"
+          WHERE "profile_id" = ${profileId}::uuid AND "timestamp" >= ${heatmapStart}
+          GROUP BY 1
+        `,
+        (this.prisma as any).$queryRaw<Array<{ day: string; count: bigint | number }>>`
+          SELECT TO_CHAR(DATE_TRUNC('day', "timestamp" AT TIME ZONE 'UTC'), 'YYYY-MM-DD') AS day,
+                 COUNT(*)::bigint AS count
+          FROM "click_events"
+          WHERE "profile_id" = ${profileId}::uuid AND "timestamp" >= ${heatmapStart}
+          GROUP BY 1
+        `,
+        (this.prisma as any).$queryRaw<Array<{ hour: number; count: bigint | number }>>`
+          SELECT EXTRACT(HOUR FROM ("timestamp" AT TIME ZONE 'UTC'))::int AS hour,
+                 COUNT(*)::bigint AS count
+          FROM "page_views"
+          WHERE "profile_id" = ${profileId}::uuid AND "timestamp" >= ${currentStart}
+          GROUP BY 1
+        `,
+        (this.prisma as any).$queryRaw<Array<{ hour: number; count: bigint | number }>>`
+          SELECT EXTRACT(HOUR FROM ("timestamp" AT TIME ZONE 'UTC'))::int AS hour,
                  COUNT(*)::bigint AS count
           FROM "click_events"
           WHERE "profile_id" = ${profileId}::uuid AND "timestamp" >= ${currentStart}
@@ -345,6 +395,26 @@ export class AnalyticsService {
       for (const row of dailyClicksRows || []) {
         const entry = dateMap.get(row.day);
         if (entry) entry.clicks += Number(row.count || 0);
+      }
+      for (const row of heatmapViewsRows || []) {
+        const entry = heatmapMap.get(row.day);
+        if (entry) entry.views += Number(row.count || 0);
+      }
+      for (const row of heatmapClicksRows || []) {
+        const entry = heatmapMap.get(row.day);
+        if (entry) entry.clicks += Number(row.count || 0);
+      }
+      for (const row of hourlyViewsRows || []) {
+        const h = Number(row.hour);
+        if (Number.isInteger(h) && h >= 0 && h < 24) {
+          hourlyBuckets[h].views += Number(row.count || 0);
+        }
+      }
+      for (const row of hourlyClicksRows || []) {
+        const h = Number(row.hour);
+        if (Number.isInteger(h) && h >= 0 && h < 24) {
+          hourlyBuckets[h].clicks += Number(row.count || 0);
+        }
       }
       for (const row of clicksByLinkRows || []) {
         clickMap.set(row.linkId, Number(row._count?._all || 0));
@@ -412,6 +482,10 @@ export class AnalyticsService {
         const key = v.timestamp.toISOString().split('T')[0];
         const entry = dateMap.get(key);
         if (entry) entry.views += 1;
+        const hEntry = heatmapMap.get(key);
+        if (hEntry && v.timestamp >= heatmapStart) hEntry.views += 1;
+        const utcHour = v.timestamp.getUTCHours();
+        if (utcHour >= 0 && utcHour < 24) hourlyBuckets[utcHour].views += 1;
 
         const cat = this.categorizeReferrer(v.referrer);
         sourceCount.set(cat, (sourceCount.get(cat) || 0) + 1);
@@ -433,6 +507,10 @@ export class AnalyticsService {
         const key = c.timestamp.toISOString().split('T')[0];
         const entry = dateMap.get(key);
         if (entry) entry.clicks += 1;
+        const hEntry = heatmapMap.get(key);
+        if (hEntry && c.timestamp >= heatmapStart) hEntry.clicks += 1;
+        const utcHour = c.timestamp.getUTCHours();
+        if (utcHour >= 0 && utcHour < 24) hourlyBuckets[utcHour].clicks += 1;
         clickMap.set(c.linkId, (clickMap.get(c.linkId) || 0) + 1);
       }
     }
@@ -453,6 +531,20 @@ export class AnalyticsService {
       date,
       views: data.views,
       clicks: data.clicks,
+    }));
+
+    const heatmap90d: HeatmapDayPoint[] = Array.from(heatmapMap.entries()).map(([date, data]) => ({
+      date,
+      views: data.views,
+      clicks: data.clicks,
+      total: data.views + data.clicks,
+    }));
+
+    const hourlyDistribution: HourlyActivityPoint[] = hourlyBuckets.map((bucket, hour) => ({
+      hour,
+      views: bucket.views,
+      clicks: bucket.clicks,
+      total: bucket.views + bucket.clicks,
     }));
 
     const outboundLinks = links.filter((l) => {
@@ -531,6 +623,9 @@ export class AnalyticsService {
         activeLinksCount: outboundLinks.filter((l) => l.isActive).length,
       },
       timeSeries,
+      heatmap90d,
+      hourlyDistribution,
+      heatmapUnlocked,
       topLinks,
       trafficSources,
       deviceBreakdown,
