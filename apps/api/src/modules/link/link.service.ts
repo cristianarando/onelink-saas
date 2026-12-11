@@ -26,6 +26,13 @@ export class LinkService {
     private readonly profileAccess: ProfileAccessService,
   ) {}
 
+  private normalizeOutboundUrl(rawUrl: string): string {
+    const trimmed = rawUrl.trim();
+    if (!trimmed || trimmed === '#') return trimmed;
+    if (/^https?:\/\//i.test(trimmed)) return trimmed;
+    return `https://${trimmed}`;
+  }
+
   /**
    * Invalidates cached public profile in Redis.
    */
@@ -196,8 +203,16 @@ export class LinkService {
     }
 
     const effectiveType = dto.type || LinkType.LINK;
+    const isOutboundBlock =
+      effectiveType === LinkType.LINK ||
+      effectiveType === LinkType.DONATION ||
+      effectiveType === LinkType.EMBED;
     const normalizedUrl =
-      effectiveType === LinkType.NOTE ? null : dto.url;
+      effectiveType === LinkType.NOTE
+        ? null
+        : isOutboundBlock && dto.url
+          ? this.normalizeOutboundUrl(dto.url)
+          : dto.url;
     const normalizedContent =
       effectiveType === LinkType.NOTE
         ? (dto.content ?? (dto.url && dto.url !== '#' ? dto.url : null))
@@ -366,17 +381,20 @@ export class LinkService {
       }
     }
 
-    // Secure password hashing for updated PIN-protected links
+    // Secure password hashing for updated PIN-protected links (preserve existing hash when omitted/blank unless PIN is turned off)
     let hashedPassword: string | null | undefined = undefined;
-    if (dto.password !== undefined) {
-      hashedPassword =
-        dto.password && dto.password.trim().length > 0
-          ? await bcrypt.hash(dto.password.trim(), 10)
-          : null;
+    if (dto.isPasswordProtected === false) {
+      hashedPassword = null;
+    } else if (dto.password && dto.password.trim().length > 0) {
+      hashedPassword = await bcrypt.hash(dto.password.trim(), 10);
     }
 
     const normalizedUrl =
-      effectiveType === LinkType.NOTE ? null : dto.url;
+      effectiveType === LinkType.NOTE
+        ? null
+        : dto.url && isOutbound
+          ? this.normalizeOutboundUrl(dto.url)
+          : dto.url;
     const normalizedContent =
       effectiveType === LinkType.NOTE && dto.content === undefined && typeof dto.url === 'string' && dto.url !== '#'
         ? dto.url

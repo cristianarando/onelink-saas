@@ -6,6 +6,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import * as crypto from 'crypto';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { RedisService } from '../../infrastructure/cache/redis.service';
 import { EmailService } from '../../infrastructure/email/email.service';
@@ -243,28 +244,109 @@ export class BillingService {
     };
   }
 
+  private validateAppRedirectUrl(
+    candidate: string | undefined,
+    fallback: string,
+    appUrl: string,
+  ): string {
+    if (!candidate || !candidate.trim()) {
+      return fallback;
+    }
+    try {
+      const parsed = new URL(candidate.trim());
+      const base = new URL(appUrl);
+      const isHttp = parsed.protocol === 'http:' || parsed.protocol === 'https:';
+      const isSameOrigin = parsed.origin === base.origin;
+      const isLocalDev =
+        process.env.NODE_ENV !== 'production' &&
+        (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1');
+      if (isHttp && (isSameOrigin || isLocalDev)) {
+        return parsed.toString();
+      }
+    } catch {
+      // Invalid URL format rejected below
+    }
+    throw new BadRequestException('Invalid redirect URL origin');
+  }
+
+  private async evictUserProfileCache(userId: string): Promise<void> {
+    if (!userId || typeof this.redisService?.del !== 'function' || !this.prisma.profile?.findUnique) {
+      return;
+    }
+    try {
+      const prof = await this.prisma.profile.findUnique({
+        where: { userId },
+        select: { username: true },
+      });
+      if (prof?.username) {
+        const clean = prof.username.toLowerCase().trim();
+        await Promise.all([
+          this.redisService.del(`profile:${clean}`),
+          this.redisService.del(`profile:username:${clean}`),
+        ]);
+      }
+    } catch {
+      // Cache eviction best-effort
+    }
+  }
+
+  private async replaceActiveSubscription(params: {
+    userId: string;
+    planId: string;
+    stripeCustomerId?: string | null;
+    stripeSubscriptionId?: string | null;
+    currentPeriodEnd?: Date | null;
+    includePlan?: boolean;
+  }) {
+    const runSwitch = async (tx: any) => {
+      if (tx.subscription?.updateMany) {
+        await tx.subscription.updateMany({
+          where: { userId: params.userId, status: 'ACTIVE' },
+          data: { status: 'CANCELED' },
+        });
+      }
+      return await tx.subscription.create({
+        data: {
+          userId: params.userId,
+          planId: params.planId,
+          status: 'ACTIVE',
+          stripeCustomerId: params.stripeCustomerId ?? null,
+          stripeSubscriptionId: params.stripeSubscriptionId ?? null,
+          currentPeriodEnd: params.currentPeriodEnd ?? null,
+        },
+        ...(params.includePlan ? { include: { plan: true } } : {}),
+      });
+    };
+
+    const created =
+      typeof (this.prisma as any).$transaction === 'function'
+        ? await (this.prisma as any).$transaction(async (tx: any) => runSwitch(tx))
+        : await runSwitch(this.prisma);
+
+    await this.evictUserProfileCache(params.userId);
+    return created;
+  }
+
   /**
    * Returns founder financial KPIs & revenue telemetry.
-   * Dynamically aggregates subscriptions and calculates MRR/ARR with baseline fallbacks.
+   * Dynamically aggregates active database subscriptions without synthetic baseline inflation.
    */
   async getFinancialMetrics() {
-    let totalUsers = 31400;
-    let paidSubscriptions = 1520;
-    let mrr = 18450.0;
+    let totalUsers = 0;
+    let paidSubscriptions = 0;
+    let mrr = 0;
 
     if (this.prisma.user?.count) {
-      const dbUsers = await this.prisma.user.count();
-      if (dbUsers > 0) totalUsers = dbUsers;
+      totalUsers = await this.prisma.user.count();
     }
 
     if (this.prisma.subscription?.count) {
-      const dbPaid = await this.prisma.subscription.count({
+      paidSubscriptions = await this.prisma.subscription.count({
         where: {
           status: 'ACTIVE',
           plan: { code: { in: ['PRO', 'ENTERPRISE'] } },
         },
       });
-      if (dbPaid > 0) paidSubscriptions = dbPaid;
     }
 
     if (this.prisma.subscription?.findMany) {
@@ -272,28 +354,30 @@ export class BillingService {
         where: { status: 'ACTIVE' },
         include: { plan: true },
       });
-      const sumCents = activeSubs.reduce((acc, s) => acc + (s.plan?.priceCents || 0), 0);
-      if (sumCents > 0) {
-        mrr = sumCents / 100;
-      }
+      const sumMonthlyCents = activeSubs.reduce((acc, s) => {
+        const cents = s.plan?.priceCents || 0;
+        const monthlyCents = s.plan?.interval === 'YEARLY' ? cents / 12 : cents;
+        return acc + monthlyCents;
+      }, 0);
+      mrr = Number((sumMonthlyCents / 100).toFixed(2));
     }
 
-    const arr = mrr * 12;
-    const arpu = paidSubscriptions > 0 ? Number((mrr / paidSubscriptions).toFixed(2)) : 12.14;
+    const arr = Number((mrr * 12).toFixed(2));
+    const arpu = paidSubscriptions > 0 ? Number((mrr / paidSubscriptions).toFixed(2)) : 0;
 
     return {
       mrr,
-      mrrGrowthMoM: 24.6,
-      netNewMrr: Number((mrr * 0.197).toFixed(2)),
+      mrrGrowthMoM: 0,
+      netNewMrr: 0,
       arr,
       arrTarget: 250000.0,
       arrTargetProgress: Number(Math.min(100, (arr / 250000.0) * 100).toFixed(1)),
       paidSubscriptions,
-      netChurn: 0.8,
-      conversionRate: totalUsers > 0 ? Number(((paidSubscriptions / totalUsers) * 100).toFixed(1)) : 4.8,
+      netChurn: 0,
+      conversionRate: totalUsers > 0 ? Number(((paidSubscriptions / totalUsers) * 100).toFixed(1)) : 0,
       totalUsers,
       arpu,
-      arpuGrowthQoQ: 11.2,
+      arpuGrowthQoQ: 0,
       ltvEst: Number((arpu * 28).toFixed(2)),
     };
   }
@@ -319,12 +403,20 @@ export class BillingService {
       this.configService.get<string>('NEXT_PUBLIC_APP_URL') ||
       'https://onelink-saas.vercel.app'
     ).replace(/\/+$/, '');
-    let successUrl = dto.successUrl || `${appUrl}/studio/billing?success=true&plan=${dto.planCode}`;
+    let successUrl = this.validateAppRedirectUrl(
+      dto.successUrl,
+      `${appUrl}/studio/billing?success=true&plan=${dto.planCode}`,
+      appUrl,
+    );
     if (!successUrl.includes('session_id=')) {
       const sep = successUrl.includes('?') ? '&' : '?';
       successUrl = `${successUrl}${sep}session_id={CHECKOUT_SESSION_ID}`;
     }
-    const cancelUrl = dto.cancelUrl || `${appUrl}/studio/billing?canceled=true`;
+    const cancelUrl = this.validateAppRedirectUrl(
+      dto.cancelUrl,
+      `${appUrl}/studio/billing?canceled=true`,
+      appUrl,
+    );
 
     // 1. Real Stripe Checkout Flow
     let stripePriceId: string | undefined = undefined;
@@ -391,34 +483,16 @@ export class BillingService {
 
     // 2. Automated Simulation Flow (Zero Friction)
     if (plan) {
-      const existingSub = await this.prisma.subscription.findFirst({
-        where: { userId },
-      });
-
       const nextPeriod = new Date();
       nextPeriod.setDate(nextPeriod.getDate() + (dto.interval === 'YEARLY' ? 365 : 30));
 
-      if (existingSub) {
-        await this.prisma.subscription.update({
-          where: { id: existingSub.id },
-          data: {
-            planId: plan.id,
-            status: 'ACTIVE',
-            currentPeriodEnd: nextPeriod,
-          },
-        });
-      } else {
-        await this.prisma.subscription.create({
-          data: {
-            userId,
-            planId: plan.id,
-            status: 'ACTIVE',
-            stripeCustomerId: `cus_sim_${Math.random().toString(36).substring(2, 9)}`,
-            stripeSubscriptionId: `sub_sim_${Math.random().toString(36).substring(2, 9)}`,
-            currentPeriodEnd: nextPeriod,
-          },
-        });
-      }
+      await this.replaceActiveSubscription({
+        userId,
+        planId: plan.id,
+        stripeCustomerId: `cus_sim_${crypto.randomBytes(4).toString('hex')}`,
+        stripeSubscriptionId: `sub_sim_${crypto.randomBytes(4).toString('hex')}`,
+        currentPeriodEnd: nextPeriod,
+      });
 
       // Add a simulated event to the ledger
       await this.recordEvent({
@@ -448,7 +522,11 @@ export class BillingService {
       this.configService.get<string>('NEXT_PUBLIC_APP_URL') ||
       'https://onelink-saas.vercel.app'
     ).replace(/\/+$/, '');
-    const defaultReturnUrl = returnUrl || `${appUrl}/studio/billing`;
+    const defaultReturnUrl = this.validateAppRedirectUrl(
+      returnUrl,
+      `${appUrl}/studio/billing`,
+      appUrl,
+    );
 
     const sub = await this.prisma.subscription.findFirst({
       where: { userId },
@@ -555,10 +633,6 @@ export class BillingService {
           });
 
           if (plan) {
-            const existingSub = await this.prisma.subscription.findFirst({
-              where: { userId },
-            });
-
             const nextPeriod = new Date();
             const isYearly = session.metadata?.interval === 'YEARLY';
             nextPeriod.setDate(nextPeriod.getDate() + (isYearly ? 365 : 30));
@@ -572,32 +646,14 @@ export class BillingService {
                 ? session.customer
                 : session.customer?.id || null;
 
-            let activeSub;
-            if (existingSub) {
-              activeSub = await this.prisma.subscription.update({
-                where: { id: existingSub.id },
-                data: {
-                  planId: plan.id,
-                  status: 'ACTIVE',
-                  stripeSubscriptionId: stripeSubId,
-                  stripeCustomerId: stripeCustId,
-                  currentPeriodEnd: nextPeriod,
-                },
-                include: { plan: true },
-              });
-            } else {
-              activeSub = await this.prisma.subscription.create({
-                data: {
-                  userId,
-                  planId: plan.id,
-                  status: 'ACTIVE',
-                  stripeCustomerId: stripeCustId,
-                  stripeSubscriptionId: stripeSubId,
-                  currentPeriodEnd: nextPeriod,
-                },
-                include: { plan: true },
-              });
-            }
+            const activeSub = await this.replaceActiveSubscription({
+              userId,
+              planId: plan.id,
+              stripeCustomerId: stripeCustId,
+              stripeSubscriptionId: stripeSubId,
+              currentPeriodEnd: nextPeriod,
+              includePlan: true,
+            });
 
             await this.recordEvent({
               id: `evt_paid_${sessionId.slice(-8)}`,
@@ -675,19 +731,11 @@ export class BillingService {
         if (userId && planCode) {
           const plan = await this.prisma.plan.findUnique({ where: { code: planCode } });
           if (plan) {
-            await this.prisma.subscription.upsert({
-              where: { stripeSubscriptionId: String(session.subscription || '') },
-              update: {
-                status: 'ACTIVE',
-                planId: plan.id,
-              },
-              create: {
-                userId,
-                planId: plan.id,
-                stripeCustomerId: String(session.customer || ''),
-                stripeSubscriptionId: String(session.subscription || ''),
-                status: 'ACTIVE',
-              },
+            await this.replaceActiveSubscription({
+              userId,
+              planId: plan.id,
+              stripeCustomerId: String(session.customer || ''),
+              stripeSubscriptionId: String(session.subscription || ''),
             });
           }
         }
@@ -712,10 +760,19 @@ export class BillingService {
 
       case 'customer.subscription.deleted': {
         const sub = event.data.object as Stripe.Subscription;
+        const target = this.prisma.subscription.findFirst
+          ? await this.prisma.subscription.findFirst({
+              where: { stripeSubscriptionId: sub.id },
+              select: { userId: true },
+            })
+          : null;
         await this.prisma.subscription.updateMany({
           where: { stripeSubscriptionId: sub.id },
           data: { status: 'CANCELED' },
         });
+        if (target?.userId) {
+          await this.evictUserProfileCache(target.userId);
+        }
         break;
       }
     }
@@ -901,7 +958,7 @@ export class BillingService {
     let ownerUsername = 'owner';
     let ownerProfileId: string | null = null;
     let ownerAvatarUrl: string | null = null;
-    let ownerPlan = 'ENTERPRISE';
+    let ownerPlan = 'FREE';
 
     if (userId) {
       const ownerUser = await this.prisma.user.findUnique({
@@ -921,11 +978,21 @@ export class BillingService {
             'Cannot invite the workspace owner as a collaborator to their own workspace.',
           );
         }
+        const ownerFeatures = (ownerUser.subscriptions?.[0]?.plan?.features as Record<string, any>) || {};
+        const allowsTeam =
+          Number(ownerFeatures.teamSeats || ownerFeatures.teamMembers || 0) > 1 ||
+          ownerUser.role === 'OWNER' ||
+          ownerUser.role === 'SUPER_ADMIN';
+        if (!allowsTeam) {
+          throw new ForbiddenException(
+            'Workspace collaboration is only available on the Enterprise Studio plan.',
+          );
+        }
         ownerName = ownerUser.name || ownerUser.email.split('@')[0];
         ownerUsername = ownerUser.profile?.username || 'owner';
         ownerProfileId = ownerUser.profile?.id || null;
         ownerAvatarUrl = ownerUser.profile?.avatarUrl || null;
-        ownerPlan = ownerUser.subscriptions?.[0]?.plan?.code || 'ENTERPRISE';
+        ownerPlan = ownerUser.subscriptions?.[0]?.plan?.code || 'FREE';
       }
     }
 
@@ -984,6 +1051,7 @@ export class BillingService {
       createdAt: new Date().toISOString(),
     };
 
+    const inviteToken = crypto.randomBytes(24).toString('hex');
     if (userId && this.prisma.teamInvitation?.create) {
       await this.prisma.teamInvitation.create({
         data: {
@@ -991,7 +1059,7 @@ export class BillingService {
           email: dto.email.toLowerCase().trim(),
           name: dto.name,
           role: dto.role,
-          token: `inv_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
+          token: inviteToken,
           status: 'Pending',
           expiresAt: new Date(Date.now() + 86400 * 1000 * 7),
         },
@@ -1014,7 +1082,7 @@ export class BillingService {
         inviterUsername: ownerUsername,
         workspacePlan: ownerPlan,
         role: dto.role,
-        actionUrl: `${frontendUrl}/studio`,
+        actionUrl: `${frontendUrl}/invite/${inviteToken}`,
       })
       .catch((err) => {
         this.logger.warn(`Background email dispatch failed: ${err?.message}`);
@@ -1022,6 +1090,7 @@ export class BillingService {
 
     return {
       success: true,
+      inviteToken,
       member: newMember,
       members: updated,
       usedSeats: updated.length,
@@ -1481,10 +1550,18 @@ export class BillingService {
 
     const ownerName = ownerUser?.name || ownerUser?.email.split('@')[0] || 'Workspace Owner';
     const ownerUsername = ownerUser?.profile?.username || 'owner';
-    const ownerPlan = ownerUser?.subscriptions?.[0]?.plan?.code || 'ENTERPRISE';
+    const ownerPlan = ownerUser?.subscriptions?.[0]?.plan?.code || 'FREE';
 
     const appUrl = (process.env.FRONTEND_URL || process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000').replace(/\/+$/, '');
-    const actionUrl = `${appUrl}/studio/billing?accept=${member.id}`;
+    const pendingInvite = (this.prisma as any).teamInvitation?.findFirst
+      ? await (this.prisma as any).teamInvitation.findFirst({
+          where: { ownerId: userId, email: member.email.toLowerCase().trim(), status: 'Pending' },
+          orderBy: { createdAt: 'desc' },
+        })
+      : null;
+    const actionUrl = pendingInvite?.token
+      ? `${appUrl}/invite/${pendingInvite.token}`
+      : `${appUrl}/studio/billing?accept=${member.id}`;
 
     await this.emailService.sendTeamInvitation({
       to: member.email,
@@ -1497,5 +1574,110 @@ export class BillingService {
     });
 
     return { success: true, message: `Invitation email resent to ${member.email}` };
+  }
+
+  async getInvitationByToken(token: string) {
+    const cleanToken = token?.trim();
+    if (!cleanToken) {
+      throw new BadRequestException('Invitation token is required');
+    }
+
+    const inv = await (this.prisma as any).teamInvitation?.findUnique?.({
+      where: { token: cleanToken },
+      include: {
+        owner: {
+          select: {
+            name: true,
+            profile: { select: { username: true } },
+          },
+        },
+      },
+    });
+    if (!inv) {
+      throw new NotFoundException('Workspace invitation not found');
+    }
+
+    return {
+      ownerName: inv.owner?.name || 'Workspace Owner',
+      ownerUsername: inv.owner?.profile?.username || 'owner',
+      inviteeName: inv.name,
+      role: inv.role,
+      status: inv.status,
+      expired: new Date(inv.expiresAt).getTime() <= Date.now(),
+      expiresAt: inv.expiresAt,
+    };
+  }
+
+  async acceptInvitationByToken(token: string, userId: string) {
+    const cleanToken = token?.trim();
+    if (!cleanToken) {
+      throw new BadRequestException('Invitation token is required');
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, email: true },
+    });
+    if (!user?.email) {
+      throw new NotFoundException('User account not found');
+    }
+    const userEmail = user.email.toLowerCase().trim();
+
+    const inv = await (this.prisma as any).teamInvitation?.findUnique?.({
+      where: { token: cleanToken },
+    });
+    if (!inv) {
+      throw new NotFoundException('Workspace invitation not found');
+    }
+    if (inv.email.toLowerCase().trim() !== userEmail) {
+      throw new ForbiddenException('This invitation was sent to a different email address');
+    }
+    if (inv.status !== 'Pending') {
+      throw new BadRequestException(`Invitation is already ${inv.status.toLowerCase()}`);
+    }
+    if (new Date(inv.expiresAt).getTime() <= Date.now()) {
+      throw new BadRequestException('This workspace invitation has expired');
+    }
+
+    await (this.prisma as any).teamInvitation.update({
+      where: { id: inv.id },
+      data: { status: 'Accepted' },
+    });
+
+    if (this.prisma.teamMember?.findFirst) {
+      const member = await this.prisma.teamMember.findFirst({
+        where: { ownerId: inv.ownerId, email: userEmail },
+      });
+      if (member) {
+        await this.prisma.teamMember.update({
+          where: { id: member.id },
+          data: { status: 'Active', userId },
+        });
+      } else if (this.prisma.teamMember?.create) {
+        await this.prisma.teamMember.create({
+          data: {
+            ownerId: inv.ownerId,
+            userId,
+            name: inv.name,
+            email: userEmail,
+            role: inv.role,
+            status: 'Active',
+          },
+        });
+      }
+    }
+
+    if (typeof this.redisService?.del === 'function') {
+      await Promise.all([
+        this.redisService.del(`${this.TEAM_CACHE_KEY}:${inv.ownerId}`),
+        this.redisService.del(`billing:user_invites:${userEmail}`),
+      ]).catch(() => {});
+    }
+
+    return {
+      success: true,
+      ownerId: inv.ownerId,
+      role: inv.role,
+    };
   }
 }

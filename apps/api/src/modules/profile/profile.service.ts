@@ -415,13 +415,22 @@ export class ProfileService {
       ['cris@onelink.bio', 'crisarando10@gmail.com', 'crisarandosyse@gmail.com'].includes(
         user.email.toLowerCase(),
       );
-    const isPrivileged = role === 'OWNER' || role === 'ADMIN' || user?.role === 'OWNER' || isFounder;
+    const isPrivileged =
+      role === 'OWNER' ||
+      role === 'SUPER_ADMIN' ||
+      user?.role === 'OWNER' ||
+      user?.role === 'SUPER_ADMIN' ||
+      isFounder;
 
-    // Check if the theme matches any of the canonical platform presets (free for all users)
+    // Check if the theme matches ALL visual fields of a canonical platform preset (free for all users)
     const matchingPreset = CANONICAL_THEME_PRESETS.find(
       (p) =>
-        p.bgValue.trim().toLowerCase() === dto.bgValue.trim().toLowerCase() ||
-        (p.bgType === dto.bgType && p.btnColor.toLowerCase() === dto.btnColor.toLowerCase()),
+        p.bgType === dto.bgType &&
+        p.bgValue.trim().toLowerCase() === dto.bgValue.trim().toLowerCase() &&
+        p.btnStyle === dto.btnStyle &&
+        p.btnColor.toLowerCase() === dto.btnColor.toLowerCase() &&
+        p.btnTextColor.toLowerCase() === dto.btnTextColor.toLowerCase() &&
+        p.textColor.toLowerCase() === dto.textColor.toLowerCase(),
     );
     const isStandardPreset = Boolean(matchingPreset);
 
@@ -432,7 +441,7 @@ export class ProfileService {
         orderBy: { createdAt: 'desc' },
       });
       const features = (sub?.plan?.features as Record<string, any>) || {};
-      if (!features.customThemes && sub?.plan?.code === 'FREE') {
+      if (!features.customThemes) {
         throw new ForbiddenException(
           'Custom theme engine is only available on Creator Pro and Enterprise Studio plans.',
         );
@@ -867,116 +876,124 @@ export class ProfileService {
       });
     }
 
-    // Update profile metadata if present
-    await this.prisma.profile.update({
-      where: { id: profileId },
-      data: {
-        title: dto.title !== undefined ? dto.title : undefined,
-        bio: dto.bio !== undefined ? dto.bio : undefined,
-        seoTitle: dto.seoTitle !== undefined ? dto.seoTitle : undefined,
-        seoDesc: dto.seoDesc !== undefined ? dto.seoDesc : undefined,
-        searchIndexing: dto.searchIndexing !== undefined ? dto.searchIndexing : undefined,
-        vcardEnabled: dto.vcardEnabled !== undefined ? dto.vcardEnabled : undefined,
-      },
-    });
+    const runImportTx = async (tx: any) => {
+      await tx.profile.update({
+        where: { id: profileId },
+        data: {
+          title: dto.title !== undefined ? dto.title : undefined,
+          bio: dto.bio !== undefined ? dto.bio : undefined,
+          seoTitle: dto.seoTitle !== undefined ? dto.seoTitle : undefined,
+          seoDesc: dto.seoDesc !== undefined ? dto.seoDesc : undefined,
+          searchIndexing: dto.searchIndexing !== undefined ? dto.searchIndexing : undefined,
+          vcardEnabled: dto.vcardEnabled !== undefined ? dto.vcardEnabled : undefined,
+        },
+      });
+
+      let importedLinksCount = 0;
+      if (preparedLinks.length > 0 || mode === 'REPLACE') {
+        if (mode === 'REPLACE') {
+          await tx.link.deleteMany({ where: { profileId } });
+          let destCount = 0;
+          for (let idx = 0; idx < preparedLinks.length; idx++) {
+            const item = preparedLinks[idx];
+            const countsTowardQuota =
+              item.type === LinkType.LINK ||
+              item.type === LinkType.DONATION ||
+              item.type === LinkType.EMBED;
+            if (countsTowardQuota && destCount >= maxLinks) {
+              continue;
+            }
+            await tx.link.create({
+              data: { profileId, position: idx, ...item },
+            });
+            if (countsTowardQuota) destCount += 1;
+            importedLinksCount += 1;
+          }
+        } else {
+          const currentLinks = await tx.link.findMany({
+            where: { profileId },
+            orderBy: { position: 'asc' },
+            select: { title: true, url: true, type: true, position: true },
+          });
+          const existingKeys = new Set(
+            currentLinks.map((l: any) => `${l.type}|${l.title.toLowerCase()}|${l.url || ''}`),
+          );
+          let destCount = currentLinks.filter(
+            (l: any) =>
+              l.type === LinkType.LINK ||
+              l.type === LinkType.DONATION ||
+              l.type === LinkType.EMBED,
+          ).length;
+          let nextPos =
+            currentLinks.length > 0
+              ? Math.max(...currentLinks.map((l: any) => l.position)) + 1
+              : 0;
+
+          for (const item of preparedLinks) {
+            const key = `${item.type}|${item.title.toLowerCase()}|${item.url || ''}`;
+            if (existingKeys.has(key)) continue;
+            const countsTowardQuota =
+              item.type === LinkType.LINK ||
+              item.type === LinkType.DONATION ||
+              item.type === LinkType.EMBED;
+            if (countsTowardQuota && destCount >= maxLinks) {
+              continue;
+            }
+            await tx.link.create({
+              data: { profileId, position: nextPos++, ...item },
+            });
+            existingKeys.add(key);
+            if (countsTowardQuota) destCount += 1;
+            importedLinksCount += 1;
+          }
+        }
+      }
+
+      let importedSocialsCount = 0;
+      if (preparedSocials.length > 0) {
+        if (mode === 'REPLACE') {
+          await tx.socialLink.deleteMany({ where: { profileId } });
+          for (let idx = 0; idx < preparedSocials.length; idx++) {
+            await tx.socialLink.create({
+              data: { profileId, position: idx, ...preparedSocials[idx] },
+            });
+            importedSocialsCount += 1;
+          }
+        } else {
+          const currentSocials = await tx.socialLink.findMany({
+            where: { profileId },
+            orderBy: { position: 'asc' },
+            select: { platform: true, url: true, position: true },
+          });
+          const existingSocialKeys = new Set(
+            currentSocials.map((s: any) => `${s.platform}|${s.url.toLowerCase()}`),
+          );
+          let nextPos =
+            currentSocials.length > 0
+              ? Math.max(...currentSocials.map((s: any) => s.position)) + 1
+              : 0;
+          for (const social of preparedSocials) {
+            const key = `${social.platform}|${social.url.toLowerCase()}`;
+            if (existingSocialKeys.has(key)) continue;
+            await tx.socialLink.create({
+              data: { profileId, position: nextPos++, ...social },
+            });
+            existingSocialKeys.add(key);
+            importedSocialsCount += 1;
+          }
+        }
+      }
+
+      return { importedLinksCount, importedSocialsCount };
+    };
+
+    const { importedLinksCount: importedLinks, importedSocialsCount: importedSocials } =
+      typeof this.prisma.$transaction === 'function'
+        ? await this.prisma.$transaction(async (tx) => runImportTx(tx))
+        : await runImportTx(this.prisma);
 
     if (dto.customTheme) {
       await this.upsertCustomTheme(profileId, userId, dto.customTheme, role).catch(() => {});
-    }
-
-    let importedLinks = 0;
-    if (preparedLinks.length > 0 || mode === 'REPLACE') {
-      if (mode === 'REPLACE') {
-        await this.prisma.link.deleteMany({ where: { profileId } });
-        let destCount = 0;
-        for (let idx = 0; idx < preparedLinks.length; idx++) {
-          const item = preparedLinks[idx];
-          const countsTowardQuota =
-            item.type === LinkType.LINK ||
-            item.type === LinkType.DONATION ||
-            item.type === LinkType.EMBED;
-          if (countsTowardQuota && destCount >= maxLinks) {
-            continue;
-          }
-          await this.prisma.link.create({
-            data: { profileId, position: idx, ...item },
-          });
-          if (countsTowardQuota) destCount += 1;
-          importedLinks += 1;
-        }
-      } else {
-        const currentLinks = await this.prisma.link.findMany({
-          where: { profileId },
-          orderBy: { position: 'asc' },
-          select: { title: true, url: true, type: true, position: true },
-        });
-        const existingKeys = new Set(
-          currentLinks.map((l) => `${l.type}|${l.title.toLowerCase()}|${l.url || ''}`),
-        );
-        let destCount = currentLinks.filter(
-          (l) =>
-            l.type === LinkType.LINK ||
-            l.type === LinkType.DONATION ||
-            l.type === LinkType.EMBED,
-        ).length;
-        let nextPos =
-          currentLinks.length > 0
-            ? Math.max(...currentLinks.map((l) => l.position)) + 1
-            : 0;
-
-        for (const item of preparedLinks) {
-          const key = `${item.type}|${item.title.toLowerCase()}|${item.url || ''}`;
-          if (existingKeys.has(key)) continue;
-          const countsTowardQuota =
-            item.type === LinkType.LINK ||
-            item.type === LinkType.DONATION ||
-            item.type === LinkType.EMBED;
-          if (countsTowardQuota && destCount >= maxLinks) {
-            continue;
-          }
-          await this.prisma.link.create({
-            data: { profileId, position: nextPos++, ...item },
-          });
-          existingKeys.add(key);
-          if (countsTowardQuota) destCount += 1;
-          importedLinks += 1;
-        }
-      }
-    }
-
-    let importedSocials = 0;
-    if (preparedSocials.length > 0) {
-      if (mode === 'REPLACE') {
-        await this.prisma.socialLink.deleteMany({ where: { profileId } });
-        for (let idx = 0; idx < preparedSocials.length; idx++) {
-          await this.prisma.socialLink.create({
-            data: { profileId, position: idx, ...preparedSocials[idx] },
-          });
-          importedSocials += 1;
-        }
-      } else {
-        const currentSocials = await this.prisma.socialLink.findMany({
-          where: { profileId },
-          orderBy: { position: 'asc' },
-          select: { platform: true, url: true, position: true },
-        });
-        const existingSocialKeys = new Set(
-          currentSocials.map((s) => `${s.platform}|${s.url.toLowerCase()}`),
-        );
-        let nextPos =
-          currentSocials.length > 0
-            ? Math.max(...currentSocials.map((s) => s.position)) + 1
-            : 0;
-        for (const social of preparedSocials) {
-          const key = `${social.platform}|${social.url.toLowerCase()}`;
-          if (existingSocialKeys.has(key)) continue;
-          await this.prisma.socialLink.create({
-            data: { profileId, position: nextPos++, ...social },
-          });
-          existingSocialKeys.add(key);
-          importedSocials += 1;
-        }
-      }
     }
 
     await this.invalidateProfileCache(existing.username);

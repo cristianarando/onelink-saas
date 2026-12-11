@@ -111,6 +111,15 @@ describe('AuthService (Authentication & Slug Reservation)', () => {
       expect(result.accessToken).toBe('mock-jwt-token');
       expect(result.user.email).toBe('alex@onelink.bio');
       expect(result.user.profile.username).toBe('alexrivera');
+      expect(prismaService.subscription.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            userId: 'user-1',
+            planId: 'plan-free',
+            status: 'ACTIVE',
+          }),
+        }),
+      );
       expect(jwtService.signAsync).toHaveBeenCalled();
     });
 

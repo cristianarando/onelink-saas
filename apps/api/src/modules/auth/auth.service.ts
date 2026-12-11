@@ -11,7 +11,7 @@ import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcryptjs';
 import * as crypto from 'crypto';
-import { RegisterInput, LoginInput } from '@repo/shared';
+import { RegisterInput, LoginInput, RESERVED_USERNAMES } from '@repo/shared';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { RedisService } from '../../infrastructure/cache/redis.service';
 
@@ -74,6 +74,19 @@ export class AuthService {
           isPublished: true,
         },
       });
+
+      const freePlan = tx.plan?.findUnique
+        ? await tx.plan.findUnique({ where: { code: 'FREE' } })
+        : null;
+      if (freePlan && tx.subscription?.create) {
+        await tx.subscription.create({
+          data: {
+            userId: newUser.id,
+            planId: freePlan.id,
+            status: 'ACTIVE',
+          },
+        });
+      }
 
       return { user: newUser, profile: newProfile };
     });
@@ -232,12 +245,14 @@ export class AuthService {
           .substring(0, 20) ||
         user.email.split('@')[0].replace(/[^a-z0-9]/g, '') ||
         'user';
-      let candidate = baseUsername;
+      let candidate = RESERVED_USERNAMES.includes(baseUsername as any)
+        ? `${baseUsername}1`
+        : baseUsername;
       const existing = await this.prisma.profile.findUnique({
         where: { username: candidate },
       });
-      if (existing) {
-        candidate = `${candidate}${Math.floor(100 + Math.random() * 900)}`;
+      if (existing || RESERVED_USERNAMES.includes(candidate as any)) {
+        candidate = `${baseUsername}${Math.floor(100 + Math.random() * 900)}`;
       }
 
       const profileSelect = {
@@ -556,7 +571,10 @@ export class AuthService {
 
     let candidateUsername = baseUsername;
     let counter = 1;
-    while (await this.prisma.profile.findUnique({ where: { username: candidateUsername } })) {
+    while (
+      RESERVED_USERNAMES.includes(candidateUsername as any) ||
+      (await this.prisma.profile.findUnique({ where: { username: candidateUsername } }))
+    ) {
       candidateUsername = `${baseUsername}${counter}`;
       counter++;
     }

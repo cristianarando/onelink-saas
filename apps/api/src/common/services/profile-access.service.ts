@@ -17,6 +17,7 @@ export type CollaboratorPermissionLevel = 'VIEWER' | 'EDITOR' | 'ADMIN' | 'OWNER
 const ROLE_WEIGHT: Record<string, number> = {
   'Viewer': 1,
   'Viewer / Auditor': 1,
+  'Editor': 2,
   'Content Editor': 2,
   'Safety Admin': 3,
   'Admin': 3,

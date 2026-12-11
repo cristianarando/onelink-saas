@@ -166,12 +166,25 @@ describe('BillingService', () => {
   });
 
   describe('getFinancialMetrics', () => {
-    it('should return founder financial KPIs', async () => {
-      const metrics = await service.getFinancialMetrics();
-      expect(metrics.mrr).toBe(18450.0);
-      expect(metrics.arr).toBe(221400.0);
-      expect(metrics.paidSubscriptions).toBe(1520);
-      expect(metrics.netChurn).toBe(0.8);
+    it('should compute accurate KPIs from real subscriptions including YEARLY/12 MRR without fake baselines', async () => {
+      const emptyMetrics = await service.getFinancialMetrics();
+      expect(emptyMetrics.mrr).toBe(0);
+      expect(emptyMetrics.paidSubscriptions).toBe(0);
+      expect(emptyMetrics.arpu).toBe(0);
+
+      (mockPrisma as any).user.count = jest.fn().mockResolvedValueOnce(10);
+      (mockPrisma.subscription as any).count = jest.fn().mockResolvedValueOnce(2);
+      (mockPrisma.subscription as any).findMany = jest.fn().mockResolvedValueOnce([
+        { plan: { code: 'PRO', priceCents: 200, interval: 'MONTHLY' } },
+        { plan: { code: 'ENTERPRISE', priceCents: 6000, interval: 'YEARLY' } },
+      ]);
+
+      const realMetrics = await service.getFinancialMetrics();
+      expect(realMetrics.mrr).toBe(7); // $2.00 + ($60.00 / 12) = $7.00
+      expect(realMetrics.arr).toBe(84);
+      expect(realMetrics.paidSubscriptions).toBe(2);
+      expect(realMetrics.conversionRate).toBe(20);
+      expect(realMetrics.arpu).toBe(3.5);
     });
   });
 
@@ -312,6 +325,33 @@ describe('BillingService', () => {
       const declined = await service.declineCollaboration('user_collab', 'mem_pg_2');
       expect(declined.success).toBe(true);
       expect(mockPrisma.teamMember.deleteMany).toHaveBeenCalled();
+    });
+
+    it('should reject external redirect URLs on checkout and fail closed on FREE team invite gates', async () => {
+      await expect(
+        service.createCheckoutSession('user_123', 'creator@test.com', {
+          planCode: 'PRO',
+          interval: 'MONTHLY',
+          successUrl: 'https://evil-phish.example/steal',
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      (mockPrisma.user.findUnique as jest.Mock).mockResolvedValueOnce({
+        id: 'free_owner',
+        email: 'free@onelink.bio',
+        name: 'Free User',
+        role: 'CREATOR',
+        profile: { id: 'p_free', username: 'freeuser', avatarUrl: null },
+        subscriptions: [],
+      });
+
+      await expect(
+        service.inviteTeamMember('free_owner', {
+          email: 'helper@onelink.bio',
+          name: 'Helper',
+          role: 'Content Editor',
+        }),
+      ).rejects.toThrow('Enterprise Studio');
     });
 
     it('should block leaveCollaboration IDOR when memberId belongs to another user', async () => {

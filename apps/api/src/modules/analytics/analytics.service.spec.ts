@@ -227,7 +227,7 @@ describe('AnalyticsService', () => {
       expect(result.metrics.activeLinksCount).toBe(1);
     });
 
-    it('should clamp requested days to the owner subscription analyticsRetentionDays', async () => {
+    it('should clamp requested days to the owner subscription analyticsRetentionDays and fail closed to 7d when sub is null', async () => {
       prismaService.subscription.findFirst.mockResolvedValueOnce({
         plan: { features: { analyticsRetentionDays: 7 } },
       });
@@ -235,6 +235,30 @@ describe('AnalyticsService', () => {
       const result = await service.getProfileAnalytics(mockProfileId, 90, 'CREATOR');
       expect(result.period.days).toBe(7);
       expect(result.timeSeries).toHaveLength(7);
+
+      prismaService.subscription.findFirst.mockResolvedValueOnce(null);
+      const nullSubRes = await service.getProfileAnalytics(mockProfileId, 90, 'CREATOR');
+      expect(nullSubRes.period.days).toBe(7);
+    });
+
+    it('should permit VIEWER collaborators in verifyOwnership and support Editor role weight', async () => {
+      prismaService.profile.findUnique.mockResolvedValueOnce({
+        id: mockProfileId,
+        userId: 'other-owner',
+        username: 'owner',
+      });
+      prismaService.user.findUnique.mockResolvedValueOnce({
+        email: 'viewer@onelink.bio',
+        isBanned: false,
+      });
+      prismaService.teamMember.findFirst.mockResolvedValueOnce({
+        id: 'mem-1',
+        role: 'Viewer',
+        status: 'Active',
+      });
+
+      const viewerAccess = await service.verifyOwnership(mockProfileId, mockUserId, 'CREATOR');
+      expect(viewerAccess.username).toBe('owner');
     });
   });
 });

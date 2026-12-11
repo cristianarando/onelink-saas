@@ -496,5 +496,38 @@ describe('LinkService (with Sentinel AI Interception)', () => {
         'https://evil-drainer.xyz/steal',
       );
     });
+
+    it('should preserve existing PIN password when password is omitted or blank and normalize schemeless URLs', async () => {
+      prismaService.link.findFirst.mockResolvedValueOnce({
+        id: 'pin-link-1',
+        profileId: mockProfileId,
+        type: 'LINK',
+        url: 'https://example.com/private',
+        isPasswordProtected: true,
+        password: '$2a$10$existinghash',
+      });
+      sentinelAiService.evaluateUrl.mockResolvedValueOnce({
+        isSafe: true,
+        riskScore: 0,
+        action: 'ALLOW',
+        signals: [],
+      });
+      prismaService.link.update.mockResolvedValueOnce({
+        id: 'pin-link-1',
+        url: 'https://example.org/docs',
+        clickCount: 0n,
+      });
+
+      const updated = await service.updateLink('pin-link-1', mockProfileId, mockUserId, {
+        url: 'example.org/docs',
+        isPasswordProtected: true,
+        password: '',
+      });
+
+      expect(updated.url).toBe('https://example.org/docs');
+      const updateArg = prismaService.link.update.mock.calls[0]?.[0];
+      expect(updateArg?.data?.url).toBe('https://example.org/docs');
+      expect(updateArg?.data?.password).toBeUndefined();
+    });
   });
 });

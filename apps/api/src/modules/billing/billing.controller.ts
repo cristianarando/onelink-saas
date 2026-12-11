@@ -233,4 +233,23 @@ export class BillingController {
   ) {
     return await this.billingService.leaveCollaboration(user.id, memberId);
   }
+
+  @Get('collaborations/invite/:token')
+  @ApiOperation({ summary: 'Preview workspace invitation metadata by token (no PII exposed)' })
+  @ApiResponse({ status: 200, description: 'Invitation preview returned' })
+  async getInvitationByToken(@Param('token') token: string) {
+    return await this.billingService.getInvitationByToken(token);
+  }
+
+  @Post('collaborations/invite/:token/accept')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Accept workspace collaboration invitation via token' })
+  @ApiResponse({ status: 200, description: 'Invitation accepted and workspace linked' })
+  async acceptInvitationByToken(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('token') token: string,
+  ) {
+    return await this.billingService.acceptInvitationByToken(token, user.id);
+  }
 }

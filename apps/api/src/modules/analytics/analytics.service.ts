@@ -186,10 +186,10 @@ export class AnalyticsService {
   }
 
   /**
-   * Verifies profile ownership or administrative/collaborator authority
+   * Verifies profile ownership or administrative/collaborator authority (read-only access allows VIEWER).
    */
   async verifyOwnership(profileId: string, userId: string, role?: string) {
-    return await this.profileAccess.verifyProfileAccess(profileId, userId, role);
+    return await this.profileAccess.verifyProfileAccess(profileId, userId, role, 'VIEWER');
   }
 
   /**
@@ -219,9 +219,7 @@ export class AnalyticsService {
         maxRetentionDays =
           typeof features?.analyticsRetentionDays === 'number'
             ? features.analyticsRetentionDays
-            : sub
-              ? 7
-              : 365;
+            : 7;
       }
     }
 
@@ -230,43 +228,215 @@ export class AnalyticsService {
     const currentStart = new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
     const previousStart = new Date(now.getTime() - days * 2 * 24 * 60 * 60 * 1000);
 
-    // Fetch page views and clicks for current and previous period
-    const [
-      currentViews,
-      previousViews,
-      currentClicks,
-      previousClicks,
-      links,
-      rawViews,
-      rawClicks,
-    ] = await Promise.all([
-      this.prisma.pageView.count({
-        where: { profileId, timestamp: { gte: currentStart } },
-      }),
-      this.prisma.pageView.count({
-        where: { profileId, timestamp: { gte: previousStart, lt: currentStart } },
-      }),
-      this.prisma.clickEvent.count({
-        where: { profileId, timestamp: { gte: currentStart } },
-      }),
-      this.prisma.clickEvent.count({
-        where: { profileId, timestamp: { gte: previousStart, lt: currentStart } },
-      }),
-      this.prisma.link.findMany({
-        where: { profileId },
-        select: { id: true, title: true, url: true, clickCount: true, isActive: true, type: true },
-      }),
-      this.prisma.pageView.findMany({
-        where: { profileId, timestamp: { gte: currentStart } },
-        select: { timestamp: true, referrer: true, device: true, os: true, country: true },
-      }),
-      this.prisma.clickEvent.findMany({
-        where: { profileId, timestamp: { gte: currentStart } },
-        select: { timestamp: true, linkId: true },
-      }),
-    ]);
+    const canAggregateInSql =
+      typeof (this.prisma as any).$queryRaw === 'function' &&
+      typeof (this.prisma.pageView as any)?.groupBy === 'function' &&
+      typeof (this.prisma.clickEvent as any)?.groupBy === 'function';
 
-    // Percentage Growth calculation
+    const dateMap = new Map<string, { views: number; clicks: number }>();
+    for (let i = days - 1; i >= 0; i--) {
+      const d = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
+      const key = d.toISOString().split('T')[0];
+      dateMap.set(key, { views: 0, clicks: 0 });
+    }
+
+    let currentViews = 0;
+    let previousViews = 0;
+    let currentClicks = 0;
+    let previousClicks = 0;
+    let links: Array<{
+      id: string;
+      title: string;
+      url: string | null;
+      clickCount: bigint | number;
+      isActive: boolean;
+      type: LinkType;
+    }> = [];
+    const clickMap = new Map<string, number>();
+    const sourceCount = new Map<string, number>();
+    const deviceCount = new Map<string, number>();
+    const osCount = new Map<string, number>();
+    const countryCount = new Map<string, number>();
+    let totalTrackedViews = 0;
+    let totalGeoViews = 0;
+
+    if (canAggregateInSql) {
+      const [
+        curViewsCount,
+        prevViewsCount,
+        curClicksCount,
+        prevClicksCount,
+        profileLinks,
+        dailyViewsRows,
+        dailyClicksRows,
+        clicksByLinkRows,
+        referrerGroups,
+        deviceGroups,
+        osGroups,
+        countryGroups,
+      ] = await Promise.all([
+        this.prisma.pageView.count({
+          where: { profileId, timestamp: { gte: currentStart } },
+        }),
+        this.prisma.pageView.count({
+          where: { profileId, timestamp: { gte: previousStart, lt: currentStart } },
+        }),
+        this.prisma.clickEvent.count({
+          where: { profileId, timestamp: { gte: currentStart } },
+        }),
+        this.prisma.clickEvent.count({
+          where: { profileId, timestamp: { gte: previousStart, lt: currentStart } },
+        }),
+        this.prisma.link.findMany({
+          where: { profileId },
+          select: { id: true, title: true, url: true, clickCount: true, isActive: true, type: true },
+        }),
+        (this.prisma as any).$queryRaw<Array<{ day: string; count: bigint | number }>>`
+          SELECT TO_CHAR(DATE_TRUNC('day', "timestamp" AT TIME ZONE 'UTC'), 'YYYY-MM-DD') AS day,
+                 COUNT(*)::bigint AS count
+          FROM "page_views"
+          WHERE "profile_id" = ${profileId}::uuid AND "timestamp" >= ${currentStart}
+          GROUP BY 1
+        `,
+        (this.prisma as any).$queryRaw<Array<{ day: string; count: bigint | number }>>`
+          SELECT TO_CHAR(DATE_TRUNC('day', "timestamp" AT TIME ZONE 'UTC'), 'YYYY-MM-DD') AS day,
+                 COUNT(*)::bigint AS count
+          FROM "click_events"
+          WHERE "profile_id" = ${profileId}::uuid AND "timestamp" >= ${currentStart}
+          GROUP BY 1
+        `,
+        (this.prisma.clickEvent as any).groupBy({
+          by: ['linkId'],
+          where: { profileId, timestamp: { gte: currentStart } },
+          _count: { _all: true },
+        }),
+        (this.prisma.pageView as any).groupBy({
+          by: ['referrer'],
+          where: { profileId, timestamp: { gte: currentStart } },
+          _count: { _all: true },
+        }),
+        (this.prisma.pageView as any).groupBy({
+          by: ['device'],
+          where: { profileId, timestamp: { gte: currentStart } },
+          _count: { _all: true },
+        }),
+        (this.prisma.pageView as any).groupBy({
+          by: ['os'],
+          where: { profileId, timestamp: { gte: currentStart } },
+          _count: { _all: true },
+        }),
+        (this.prisma.pageView as any).groupBy({
+          by: ['country'],
+          where: { profileId, timestamp: { gte: currentStart } },
+          _count: { _all: true },
+        }),
+      ]);
+
+      currentViews = curViewsCount;
+      previousViews = prevViewsCount;
+      currentClicks = curClicksCount;
+      previousClicks = prevClicksCount;
+      links = profileLinks;
+
+      for (const row of dailyViewsRows || []) {
+        const entry = dateMap.get(row.day);
+        if (entry) entry.views += Number(row.count || 0);
+      }
+      for (const row of dailyClicksRows || []) {
+        const entry = dateMap.get(row.day);
+        if (entry) entry.clicks += Number(row.count || 0);
+      }
+      for (const row of clicksByLinkRows || []) {
+        clickMap.set(row.linkId, Number(row._count?._all || 0));
+      }
+      for (const row of referrerGroups || []) {
+        const c = Number(row._count?._all || 0);
+        totalTrackedViews += c;
+        const cat = this.categorizeReferrer(row.referrer);
+        sourceCount.set(cat, (sourceCount.get(cat) || 0) + c);
+      }
+      for (const row of deviceGroups || []) {
+        const c = Number(row._count?._all || 0);
+        const dev = row.device ? row.device.charAt(0).toUpperCase() + row.device.slice(1) : 'Desktop';
+        deviceCount.set(dev, (deviceCount.get(dev) || 0) + c);
+      }
+      for (const row of osGroups || []) {
+        const c = Number(row._count?._all || 0);
+        const osName = row.os || 'Other';
+        osCount.set(osName, (osCount.get(osName) || 0) + c);
+      }
+      for (const row of countryGroups || []) {
+        const c = Number(row._count?._all || 0);
+        const code = row.country?.trim().toUpperCase();
+        if (code && /^[A-Z]{2}$/.test(code)) {
+          countryCount.set(code, (countryCount.get(code) || 0) + c);
+          totalGeoViews += c;
+        }
+      }
+    } else {
+      const [curV, prevV, curC, prevC, profileLinks, rawViews, rawClicks] = await Promise.all([
+        this.prisma.pageView.count({
+          where: { profileId, timestamp: { gte: currentStart } },
+        }),
+        this.prisma.pageView.count({
+          where: { profileId, timestamp: { gte: previousStart, lt: currentStart } },
+        }),
+        this.prisma.clickEvent.count({
+          where: { profileId, timestamp: { gte: currentStart } },
+        }),
+        this.prisma.clickEvent.count({
+          where: { profileId, timestamp: { gte: previousStart, lt: currentStart } },
+        }),
+        this.prisma.link.findMany({
+          where: { profileId },
+          select: { id: true, title: true, url: true, clickCount: true, isActive: true, type: true },
+        }),
+        this.prisma.pageView.findMany({
+          where: { profileId, timestamp: { gte: currentStart } },
+          select: { timestamp: true, referrer: true, device: true, os: true, country: true },
+        }),
+        this.prisma.clickEvent.findMany({
+          where: { profileId, timestamp: { gte: currentStart } },
+          select: { timestamp: true, linkId: true },
+        }),
+      ]);
+
+      currentViews = curV;
+      previousViews = prevV;
+      currentClicks = curC;
+      previousClicks = prevC;
+      links = profileLinks;
+      totalTrackedViews = rawViews.length;
+
+      for (const v of rawViews) {
+        const key = v.timestamp.toISOString().split('T')[0];
+        const entry = dateMap.get(key);
+        if (entry) entry.views += 1;
+
+        const cat = this.categorizeReferrer(v.referrer);
+        sourceCount.set(cat, (sourceCount.get(cat) || 0) + 1);
+
+        const dev = v.device ? v.device.charAt(0).toUpperCase() + v.device.slice(1) : 'Desktop';
+        deviceCount.set(dev, (deviceCount.get(dev) || 0) + 1);
+
+        const osName = v.os || 'Other';
+        osCount.set(osName, (osCount.get(osName) || 0) + 1);
+
+        const code = (v as { country?: string | null }).country?.trim().toUpperCase();
+        if (code && /^[A-Z]{2}$/.test(code)) {
+          countryCount.set(code, (countryCount.get(code) || 0) + 1);
+          totalGeoViews += 1;
+        }
+      }
+
+      for (const c of rawClicks) {
+        const key = c.timestamp.toISOString().split('T')[0];
+        const entry = dateMap.get(key);
+        if (entry) entry.clicks += 1;
+        clickMap.set(c.linkId, (clickMap.get(c.linkId) || 0) + 1);
+      }
+    }
+
     const calcGrowth = (curr: number, prev: number): number => {
       if (prev === 0) return curr > 0 ? 100 : 0;
       return Number((((curr - prev) / prev) * 100).toFixed(1));
@@ -276,37 +446,11 @@ export class AnalyticsService {
     const clicksGrowth = calcGrowth(currentClicks, previousClicks);
     const ctr = currentViews > 0 ? Number(((currentClicks / currentViews) * 100).toFixed(1)) : 0;
 
-    // Build Daily Time Series map
-    const dateMap = new Map<string, { views: number; clicks: number }>();
-    for (let i = days - 1; i >= 0; i--) {
-      const d = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
-      const key = d.toISOString().split('T')[0];
-      dateMap.set(key, { views: 0, clicks: 0 });
-    }
-
-    for (const v of rawViews) {
-      const key = v.timestamp.toISOString().split('T')[0];
-      const entry = dateMap.get(key);
-      if (entry) entry.views += 1;
-    }
-
-    for (const c of rawClicks) {
-      const key = c.timestamp.toISOString().split('T')[0];
-      const entry = dateMap.get(key);
-      if (entry) entry.clicks += 1;
-    }
-
     const timeSeries: TimeSeriesPoint[] = Array.from(dateMap.entries()).map(([date, data]) => ({
       date,
       views: data.views,
       clicks: data.clicks,
     }));
-
-    // Top Links Performance: Only consider real outbound links (exclude structural elements: headers, dividers, notes, '#')
-    const clickMap = new Map<string, number>();
-    for (const c of rawClicks) {
-      clickMap.set(c.linkId, (clickMap.get(c.linkId) || 0) + 1);
-    }
 
     const outboundLinks = links.filter((l) => {
       if (l.type === LinkType.HEADER || l.type === LinkType.DIVIDER || l.type === LinkType.NOTE) {
@@ -325,69 +469,37 @@ export class AnalyticsService {
         return {
           id: l.id,
           title: l.title,
-          url: l.url,
+          url: l.url || '',
           clicks,
           ctr: linkCtr,
         };
       })
       .sort((a, b) => b.clicks - a.clicks);
 
-    // Traffic Sources Categorization
-    const sourceCount = new Map<string, number>();
-    for (const v of rawViews) {
-      const cat = this.categorizeReferrer(v.referrer);
-      sourceCount.set(cat, (sourceCount.get(cat) || 0) + 1);
-    }
-
-    const totalTrackedViews = rawViews.length || 1;
+    const trackedDivisor = totalTrackedViews || 1;
     const trafficSources: CategorizedMetric[] = Array.from(sourceCount.entries())
       .map(([name, count]) => ({
         name,
         count,
-        percentage: Number(((count / totalTrackedViews) * 100).toFixed(1)),
+        percentage: Number(((count / trackedDivisor) * 100).toFixed(1)),
       }))
       .sort((a, b) => b.count - a.count);
-
-    // Device Breakdown Categorization
-    const deviceCount = new Map<string, number>();
-    for (const v of rawViews) {
-      const dev = v.device ? v.device.charAt(0).toUpperCase() + v.device.slice(1) : 'Desktop';
-      deviceCount.set(dev, (deviceCount.get(dev) || 0) + 1);
-    }
 
     const deviceBreakdown: CategorizedMetric[] = Array.from(deviceCount.entries())
       .map(([name, count]) => ({
         name,
         count,
-        percentage: Number(((count / totalTrackedViews) * 100).toFixed(1)),
+        percentage: Number(((count / trackedDivisor) * 100).toFixed(1)),
       }))
       .sort((a, b) => b.count - a.count);
-
-    // OS Breakdown Categorization
-    const osCount = new Map<string, number>();
-    for (const v of rawViews) {
-      const osName = v.os || 'Other';
-      osCount.set(osName, (osCount.get(osName) || 0) + 1);
-    }
 
     const osBreakdown: CategorizedMetric[] = Array.from(osCount.entries())
       .map(([name, count]) => ({
         name,
         count,
-        percentage: Number(((count / totalTrackedViews) * 100).toFixed(1)),
+        percentage: Number(((count / trackedDivisor) * 100).toFixed(1)),
       }))
       .sort((a, b) => b.count - a.count);
-
-    // Geographic Country Breakdown (from Vercel/Cloudflare edge headers)
-    const countryCount = new Map<string, number>();
-    let totalGeoViews = 0;
-    for (const v of rawViews as Array<{ country?: string | null }>) {
-      const code = v.country?.trim().toUpperCase();
-      if (code && /^[A-Z]{2}$/.test(code)) {
-        countryCount.set(code, (countryCount.get(code) || 0) + 1);
-        totalGeoViews += 1;
-      }
-    }
 
     const countryBreakdown: CategorizedMetric[] =
       totalGeoViews > 0

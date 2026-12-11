@@ -95,7 +95,7 @@ describe('ProfileService', () => {
       theme: {
         findFirst: jest.fn().mockResolvedValue(null),
       },
-      $transaction: jest.fn((promises) => Promise.all(promises)),
+      $transaction: jest.fn((arg: any) => (typeof arg === 'function' ? arg(prisma) : Promise.all(arg))),
     };
 
     redis = {
@@ -390,6 +390,35 @@ describe('ProfileService', () => {
       const callArg = prisma.profile.findUnique.mock.calls[0]?.[0];
       expect(callArg?.include?.links?.select).toBeDefined();
       expect(callArg?.include?.links?.select?.password).toBeUndefined();
+    });
+
+    it('should fail closed on custom themes when sub is null, prevent partial matchingPreset bypass, and require SUPER_ADMIN rather than ADMIN', async () => {
+      prisma.profile.findUnique.mockResolvedValue({
+        id: mockProfile.id,
+        userId: mockProfile.userId,
+        username: mockProfile.username,
+      });
+      prisma.user.findUnique.mockResolvedValue({ email: 'user@example.com', role: 'CREATOR' });
+      prisma.subscription.findFirst.mockResolvedValueOnce(null);
+
+      // Matching only btnColor without matching bgValue must NOT bypass customThemes gate
+      await expect(
+        service.upsertCustomTheme(
+          mockProfile.id,
+          mockProfile.userId,
+          {
+            bgType: 'SOLID',
+            bgValue: '#123456',
+            btnStyle: 'FILLED',
+            btnColor: '#ffffff',
+            btnTextColor: '#000000',
+            fontFamily: 'Inter',
+            textColor: '#ffffff',
+            btnRadius: 8,
+          },
+          'ADMIN',
+        ),
+      ).rejects.toThrow(ForbiddenException);
     });
 
     it('should reject getSocialLinks when unauthenticated target profile is unpublished or banned', async () => {
