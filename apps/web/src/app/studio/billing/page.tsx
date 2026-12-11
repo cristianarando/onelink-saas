@@ -44,19 +44,12 @@ function BillingContent() {
     type: "success" | "canceled";
     message: string;
   } | null>(
-    isSuccess
+    isCanceled
       ? {
-          type: "success",
-          message: `Payment processed successfully! Your subscription has been updated to ${
-            planParam || "the selected plan"
-          }. Enjoy your unlocked creator benefits!`,
+          type: "canceled",
+          message: "The Stripe checkout session was canceled. No charges were made.",
         }
-      : isCanceled
-        ? {
-            type: "canceled",
-            message: "The Stripe checkout session was canceled. No charges were made.",
-          }
-        : null
+      : null
   );
 
   const [plans, setPlans] = useState<BillingPlan[]>([]);
@@ -140,12 +133,47 @@ function BillingContent() {
         const sessionId = searchParams.get("session_id");
         if (isSuccess && sessionId) {
           try {
-            await apiConfirmCheckoutSession(sessionId);
-            if (typeof window !== "undefined") {
-              window.dispatchEvent(new Event("subscription_updated"));
+            const confirmRes = await apiConfirmCheckoutSession(sessionId);
+            if (active) {
+              if (confirmRes.success) {
+                setNotification({
+                  type: "success",
+                  message: `Payment processed successfully! Your subscription has been updated to ${
+                    confirmRes.planCode || planParam || "the selected plan"
+                  }. Enjoy your unlocked creator benefits!`,
+                });
+                if (typeof window !== "undefined") {
+                  window.dispatchEvent(new Event("subscription_updated"));
+                }
+              } else {
+                setNotification({
+                  type: "canceled",
+                  message:
+                    "We could not verify this checkout session yet. If payment completed, please refresh in a moment or contact support.",
+                });
+              }
             }
           } catch (e) {
             console.warn("Session auto-confirmation notice:", e);
+            if (active) {
+              setNotification({
+                type: "canceled",
+                message:
+                  "Checkout verification failed or is still processing. Please refresh shortly.",
+              });
+            }
+          }
+          if (typeof window !== "undefined") {
+            window.history.replaceState({}, "", "/studio/billing");
+          }
+        } else if (isSuccess && active) {
+          setNotification({
+            type: "canceled",
+            message:
+              "Missing checkout session reference. Your current subscription status is shown below.",
+          });
+          if (typeof window !== "undefined") {
+            window.history.replaceState({}, "", "/studio/billing");
           }
         }
 
@@ -170,7 +198,7 @@ function BillingContent() {
       window.removeEventListener("workspace_changed", handleWorkspaceChanged);
       window.removeEventListener("subscription_updated", handleWorkspaceChanged);
     };
-  }, [isSuccess, searchParams, loadData]);
+  }, [isSuccess, planParam, searchParams, loadData]);
 
   const handleOpenCustomerPortal = async () => {
     try {
@@ -262,7 +290,7 @@ function BillingContent() {
           </thead>
           <tbody>
             <tr>
-              <td>${safePlan} (1 Month)</td>
+              <td>${safePlan}</td>
               <td style="text-align: right; font-weight: 600;">${(inv.amountCents / 100).toFixed(2)} ${safeCurrency}</td>
             </tr>
           </tbody>
@@ -573,7 +601,7 @@ function BillingContent() {
             </div>
 
             {/* Invoices List / Table */}
-            {isPaid && invoices.length > 0 ? (
+            {invoices.length > 0 ? (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs font-mono">
                   <thead>

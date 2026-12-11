@@ -10,13 +10,18 @@ function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const urlError = searchParams.get("error");
+  const redirectParam = searchParams.get("redirect");
+  const safeRedirect =
+    redirectParam && redirectParam.startsWith("/") && !redirectParam.startsWith("//")
+      ? redirectParam
+      : null;
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(urlError);
 
-  // If already authenticated, redirect immediately to Studio
+  // If already authenticated, redirect immediately to Studio or requested safe redirect
   useEffect(() => {
     let active = true;
     const token = typeof window !== "undefined" ? localStorage.getItem("onelink_token") : null;
@@ -26,7 +31,9 @@ function LoginForm() {
       .then((user) => {
         if (!active) return;
         if (user) {
-          if (user.role === "SUPER_ADMIN") {
+          if (safeRedirect) {
+            router.replace(safeRedirect);
+          } else if (user.role === "SUPER_ADMIN") {
             router.replace("/admin/moderation");
           } else {
             router.replace("/studio/links");
@@ -40,7 +47,7 @@ function LoginForm() {
     return () => {
       active = false;
     };
-  }, [router]);
+  }, [router, safeRedirect]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -64,7 +71,9 @@ function LoginForm() {
       if (data.accessToken) {
         localStorage.setItem("onelink_token", data.accessToken);
       }
-      if (data.user?.role === "SUPER_ADMIN") {
+      if (safeRedirect) {
+        router.push(safeRedirect);
+      } else if (data.user?.role === "SUPER_ADMIN") {
         router.push("/admin/moderation");
       } else {
         router.push("/studio/links");
@@ -186,7 +195,14 @@ function LoginForm() {
       <div className="text-center mt-6">
         <p className="text-xs text-zinc-400">
           Don&apos;t have an account?{" "}
-          <Link href="/register" className="text-white hover:underline font-medium">
+          <Link
+            href={
+              safeRedirect
+                ? `/register?redirect=${encodeURIComponent(safeRedirect)}`
+                : "/register"
+            }
+            className="text-white hover:underline font-medium"
+          >
             Claim your link
           </Link>
         </p>

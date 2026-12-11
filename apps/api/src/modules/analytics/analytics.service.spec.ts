@@ -177,6 +177,7 @@ describe('AnalyticsService', () => {
       expect(result.metrics.totalViews).toBe(100);
       expect(result.metrics.totalClicks).toBe(25);
       expect(result.metrics.ctr).toBe(25);
+      expect(result.metrics.ctrGrowth).toBe(0);
       expect(result.timeSeries).toHaveLength(7);
       expect(result.topLinks).toHaveLength(1);
       expect(result.topLinks[0].title).toBe('My Video');

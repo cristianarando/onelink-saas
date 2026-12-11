@@ -24,6 +24,9 @@ import {
   SocialLinkItem,
 } from "@/lib/api-client";
 
+const DEFAULT_STUDIO_AVATAR =
+  "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80";
+
 export default function StudioLinksPage() {
   const router = useRouter();
   const [profileId, setProfileId] = useState<string>("");
@@ -39,7 +42,7 @@ export default function StudioLinksPage() {
   const [profileUsername, setProfileUsername] = useState("");
   const [profileDisplayName, setProfileDisplayName] = useState("");
   const [profileBio, setProfileBio] = useState("");
-  const [profileAvatarUrl, setProfileAvatarUrl] = useState("https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80");
+  const [profileAvatarUrl, setProfileAvatarUrl] = useState(DEFAULT_STUDIO_AVATAR);
   const [activeTheme, setActiveTheme] = useState<PhonePreviewTheme | null>(null);
   const [mobileTab, setMobileTab] = useState<"editor" | "preview">("editor");
   const [socialLinks, setSocialLinks] = useState<SocialLinkItem[]>([]);
@@ -124,8 +127,10 @@ export default function StudioLinksPage() {
           setProfileDisplayName(
             fullProfile.title || fullProfile.username
           );
-          if (fullProfile.bio) setProfileBio(fullProfile.bio);
-          if (fullProfile.avatarUrl?.trim()) setProfileAvatarUrl(fullProfile.avatarUrl.trim());
+          setProfileBio(fullProfile.bio || "");
+          setProfileAvatarUrl(
+            fullProfile.avatarUrl?.trim() || DEFAULT_STUDIO_AVATAR
+          );
 
           const resolvedTheme = fullProfile.customTheme || fullProfile.theme;
           if (resolvedTheme) {
@@ -160,6 +165,19 @@ export default function StudioLinksPage() {
                 fontFamily: p.fontFamily || "Geist",
               });
             }
+          }
+        } catch {
+          // Ignore
+        }
+
+        // Load automation preferences before early return on API success
+        try {
+          const storedAuto = localStorage.getItem("onelink_auto_archive_config");
+          if (storedAuto && isMounted) {
+            const parsed = JSON.parse(storedAuto);
+            if (typeof parsed.enabled === "boolean") setAutoArchiveEnabled(parsed.enabled);
+            if (typeof parsed.days === "number") setAutoArchiveThresholdDays(parsed.days);
+            if (typeof parsed.minClicks === "number") setAutoArchiveMinClicks(parsed.minClicks);
           }
         } catch {
           // Ignore
@@ -233,19 +251,6 @@ export default function StudioLinksPage() {
           if (Array.isArray(parsed) && parsed.length > 0) {
             setItems(parsed);
           }
-        }
-      } catch {
-        // Ignore
-      }
-
-      // Load automation preferences
-      try {
-        const storedAuto = localStorage.getItem("onelink_auto_archive_config");
-        if (storedAuto && isMounted) {
-          const parsed = JSON.parse(storedAuto);
-          if (typeof parsed.enabled === "boolean") setAutoArchiveEnabled(parsed.enabled);
-          if (typeof parsed.days === "number") setAutoArchiveThresholdDays(parsed.days);
-          if (typeof parsed.minClicks === "number") setAutoArchiveMinClicks(parsed.minClicks);
         }
       } catch {
         // Ignore
@@ -658,11 +663,11 @@ export default function StudioLinksPage() {
 
   const activeCount = items.filter((i) => i.isActive).length;
   const archivedCount = items.filter((i) => !i.isActive).length;
-  const activeDestinationCount = items.filter(
-    (i) => (i.type === "LINK" || i.type === "DONATION" || i.type === "EMBED" || !i.type) && i.isActive
+  const totalDestinationCount = items.filter(
+    (i) => i.type === "LINK" || i.type === "DONATION" || i.type === "EMBED" || !i.type
   ).length;
   const isFreeTier = !subscription || subscription.plan?.code === "FREE";
-  const freeLimitReached = isFreeTier && activeDestinationCount >= 5;
+  const freeLimitReached = isFreeTier && totalDestinationCount >= 5;
 
   return (
     <main className="flex-1 w-full max-w-400 mx-auto flex flex-col lg:flex-row h-full min-h-0 overflow-hidden relative">
@@ -720,7 +725,7 @@ export default function StudioLinksPage() {
                 >
                   {subscription.plan?.code === "PRO" || subscription.plan?.code === "ENTERPRISE"
                     ? `⭐ ${subscription.plan.name} (Unlimited)`
-                    : `Free Plan: ${activeDestinationCount}/5 active links`}
+                    : `Free Plan: ${totalDestinationCount}/5 links`}
                 </Link>
               )}
             </div>
@@ -760,7 +765,7 @@ export default function StudioLinksPage() {
               <div>
                 <span className="font-semibold text-white">Free Plan Limit:</span>{" "}
                 <span>
-                  You have reached {activeDestinationCount} of 5 active destination links. Upgrade to <strong>Creator Pro ($2/mo)</strong> to unlock unlimited links, link scheduling, 0% tip fee, and custom theme styling.
+                  You have reached {totalDestinationCount} of 5 destination links. Upgrade to <strong>Creator Pro ($2/mo)</strong> to unlock unlimited links, link scheduling, 0% tip fee, and custom theme styling.
                 </span>
               </div>
             </div>

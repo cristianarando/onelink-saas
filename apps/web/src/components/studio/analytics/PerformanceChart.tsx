@@ -96,11 +96,26 @@ export function PerformanceChart({ data }: PerformanceChartProps) {
   const activeViewsY = hoverIndex !== null && activePoint ? getY(activePoint.views) : 0;
   const activeClicksY = hoverIndex !== null && activePoint ? getY(activePoint.clicks) : 0;
 
-  // Format date helper for X-axis labels
+  // Format date helper for X-axis labels (UTC-safe to prevent off-by-one shifts)
   const formatLabel = (dateStr: string) => {
     try {
+      const match = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (match) {
+        const d = new Date(
+          Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+        );
+        return d.toLocaleDateString("en-US", {
+          month: "short",
+          day: "numeric",
+          timeZone: "UTC",
+        });
+      }
       const d = new Date(dateStr);
-      return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+      return d.toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        timeZone: "UTC",
+      });
     } catch {
       return dateStr;
     }

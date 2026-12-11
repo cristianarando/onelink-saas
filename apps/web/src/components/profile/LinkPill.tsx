@@ -1,14 +1,18 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { ChevronRight, Lock, ShieldAlert, Coffee, StickyNote, Copy, Check, Clock, Sparkles } from "lucide-react";
+import { ShieldAlert, ChevronRight, Lock, Coffee, StickyNote, Copy, Check, Clock, Sparkles, Play } from "lucide-react";
 import { ProtectedLinkModal } from "./ProtectedLinkModal";
 import { AgeGateModal } from "./AgeGateModal";
 import { EmbedBlock } from "./EmbedBlock";
 import { formatExpirationCountdown } from "@/lib/embed-parser";
 import { renderLinkIcon } from "@/components/studio/IconHelper";
 import { getApiBaseUrl } from "@/lib/api-config";
-import { isLightColor } from "@/lib/theme-contrast";
+import {
+  getSurfaceButtonStyle,
+  isLightColor,
+  resolveSurfaceTheme,
+} from "@/lib/theme-engine";
 
 interface LinkPillProps {
   id: string;
@@ -56,6 +60,22 @@ export function LinkPill({
   const [showNoteModal, setShowNoteModal] = useState(false);
   const [copiedNote, setCopiedNote] = useState(false);
   const [nowMs, setNowMs] = useState<number | null>(null);
+  const [agePassed, setAgePassed] = useState(false);
+  const [embedUnlockedUrl, setEmbedUnlockedUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (type !== "EMBED" || !isAgeRestricted) return;
+    const checkVerified = () => {
+      if (
+        typeof window !== "undefined" &&
+        sessionStorage.getItem("onelink_age_verified") === "true"
+      ) {
+        setAgePassed(true);
+      }
+    };
+    const timer = setTimeout(checkVerified, 0);
+    return () => clearTimeout(timer);
+  }, [type, isAgeRestricted]);
 
   useEffect(() => {
     if (!expiresAt) return;
@@ -69,10 +89,27 @@ export function LinkPill({
 
   const countdownLabel = formatExpirationCountdown(expiresAt, nowMs);
 
-  const isPageLight = isLightColor(
-    pageBgColor || (isLightColor(btnColor) && btnTextColor !== "#ffffff" ? "#ffffff" : null)
-  );
-  const isEffectiveBtnLight = btnStyle === "OUTLINE" ? isPageLight : isLightColor(btnColor);
+  const effectiveBgForLight =
+    pageBgColor ||
+    (isLightColor(btnColor) && btnTextColor !== "#ffffff" ? "#ffffff" : undefined);
+  const surface = resolveSurfaceTheme({
+    bgValue: effectiveBgForLight,
+    btnStyle,
+    btnColor,
+    btnTextColor,
+    btnRadius,
+    textColor: pageTextColor,
+  });
+  const buttonSurface = getSurfaceButtonStyle({
+    bgValue: effectiveBgForLight,
+    btnStyle,
+    btnColor,
+    btnTextColor,
+    btnRadius,
+    textColor: pageTextColor,
+  });
+  const isPageLight = surface.isPageLight;
+  const isEffectiveBtnLight = buttonSurface.isEffectiveBtnLight;
 
   // 1. Divider type
   if (type === "DIVIDER") {
@@ -143,90 +180,155 @@ export function LinkPill({
     if (typeof window !== "undefined") {
       sessionStorage.setItem("onelink_age_verified", "true");
     }
+    setAgePassed(true);
     setShowAgeGate(false);
 
-    if (isPasswordProtected) {
+    if (isPasswordProtected && !embedUnlockedUrl) {
       setShowPasswordModal(true);
-    } else {
-      sendClickTelemetry();
-      if (url) {
-        window.open(url, "_blank", "noopener,noreferrer");
-      }
+      return;
+    }
+
+    sendClickTelemetry();
+    if (type !== "EMBED" && url) {
+      window.open(url, "_blank", "noopener,noreferrer");
     }
   };
 
   const handleUnlockSuccess = (unlockedUrl: string) => {
     sendClickTelemetry();
-    window.open(unlockedUrl, "_blank", "noopener,noreferrer");
-  };
-
-  // Dynamic styling based on creator's theme
-  const getDynamicStyles = (): React.CSSProperties => {
-    const baseRadius = `${btnRadius}px`;
-
-    switch (btnStyle) {
-      case "OUTLINE":
-        return {
-          backgroundColor: "transparent",
-          borderColor: btnColor,
-          color: btnColor,
-          borderWidth: "1.5px",
-          borderStyle: "solid",
-          borderRadius: baseRadius,
-        };
-      case "SHADOW":
-        return {
-          backgroundColor: btnColor,
-          color: btnTextColor,
-          borderRadius: baseRadius,
-          border: "2px solid #000000",
-          boxShadow: "4px 4px 0px #000000",
-        };
-      case "GLASS":
-        return {
-          backgroundColor: btnColor.startsWith("rgba") ? btnColor : "rgba(255, 255, 255, 0.14)",
-          color: btnTextColor,
-          borderRadius: baseRadius,
-          border: isPageLight ? "1px solid rgba(0, 0, 0, 0.15)" : "1px solid rgba(255, 255, 255, 0.24)",
-          backdropFilter: "blur(14px)",
-          WebkitBackdropFilter: "blur(14px)",
-          boxShadow: "0 8px 24px rgba(0, 0, 0, 0.18)",
-        };
-      case "ROUNDED":
-      case "FILLED":
-      default:
-        return {
-          backgroundColor: btnColor,
-          color: btnTextColor,
-          borderRadius: baseRadius,
-          border: isEffectiveBtnLight && isPageLight
-            ? "1px solid rgba(0, 0, 0, 0.12)"
-            : "1px solid rgba(255, 255, 255, 0.08)",
-          boxShadow: isEffectiveBtnLight && isPageLight ? "0 1px 3px rgba(0, 0, 0, 0.05)" : undefined,
-        };
+    if (type === "EMBED") {
+      setEmbedUnlockedUrl(unlockedUrl);
+      return;
     }
+    window.open(unlockedUrl, "_blank", "noopener,noreferrer");
   };
 
   const destination = isPasswordProtected ? "#" : url || "#";
 
   // 2.5 Rich Interactive Media Embed Block (YouTube, Spotify, GitHub Repo)
   if (type === "EMBED") {
+    const isEmbedLocked =
+      (isAgeRestricted && !agePassed) || (isPasswordProtected && !embedUnlockedUrl);
+
     return (
-      <EmbedBlock
-        id={id}
-        title={title}
-        url={url}
-        content={content}
-        badge={badge}
-        isFeatured={isFeatured}
-        countdownLabel={countdownLabel}
-        isPageLight={isPageLight}
-        btnStyle={btnStyle}
-        btnColor={btnColor}
-        btnTextColor={btnTextColor}
-        btnRadius={btnRadius}
-        onInteract={sendClickTelemetry}
-      />
+      <>
+        {isEmbedLocked ? (
+          <button
+            type="button"
+            onClick={() => {
+              if (isAgeRestricted && !agePassed) {
+                setShowAgeGate(true);
+                return;
+              }
+              if (isPasswordProtected && !embedUnlockedUrl) {
+                setShowPasswordModal(true);
+              }
+            }}
+            style={buttonSurface.style}
+            className={`group relative flex items-center justify-between w-full min-h-14 px-4 py-3 text-left tactile-press shadow-md shadow-black/20 hover:opacity-95 transition-all duration-150 cursor-pointer ${
+              isFeatured ? "ring-2 ring-amber-400/80 shadow-[0_0_24px_rgba(251,191,36,0.22)]" : ""
+            }`}
+          >
+            <div className="flex items-center gap-3 min-w-0 pr-2">
+              <div className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center shrink-0">
+                {isPasswordProtected ? (
+                  <Lock className="w-4 h-4" />
+                ) : (
+                  <Play className="w-4 h-4" />
+                )}
+              </div>
+              <div className="min-w-0">
+                <span className="text-sm md:text-base font-medium truncate block">
+                  {title}
+                </span>
+                <span className="text-[11px] font-mono opacity-75 block truncate">
+                  {isPasswordProtected ? "PIN Protected Media" : "18+ Restricted Media"}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              {badge && (
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider shrink-0 ${
+                    isEffectiveBtnLight
+                      ? "bg-black/10 border border-black/15 text-zinc-950"
+                      : "bg-white/15 border border-white/20 text-white"
+                  }`}
+                >
+                  {badge}
+                </span>
+              )}
+              {isPasswordProtected && (
+                <span
+                  className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium ${
+                    isEffectiveBtnLight
+                      ? "bg-purple-100 border border-purple-300 text-purple-900"
+                      : "bg-purple-500/20 text-purple-300"
+                  }`}
+                  title="Protected with PIN"
+                >
+                  <Lock className="w-3 h-3" />
+                  <span className="hidden sm:inline">PIN</span>
+                </span>
+              )}
+              {isAgeRestricted && (
+                <span
+                  className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-bold ${
+                    isEffectiveBtnLight
+                      ? "bg-rose-100 border border-rose-300 text-rose-800"
+                      : "bg-rose-500/20 text-rose-300"
+                  }`}
+                  title="18+ Content"
+                >
+                  <ShieldAlert className="w-3 h-3" />
+                  <span>18+</span>
+                </span>
+              )}
+              <span
+                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+                  isEffectiveBtnLight
+                    ? "bg-zinc-900 text-white"
+                    : "bg-white/15 text-white border border-white/20"
+                }`}
+              >
+                Unlock Media
+              </span>
+            </div>
+          </button>
+        ) : (
+          <EmbedBlock
+            id={id}
+            title={title}
+            url={embedUnlockedUrl || url}
+            content={content}
+            badge={badge}
+            isFeatured={isFeatured}
+            countdownLabel={countdownLabel}
+            isPageLight={isPageLight}
+            btnStyle={btnStyle}
+            btnColor={btnColor}
+            btnTextColor={buttonSurface.effectiveTextColor}
+            btnRadius={btnRadius}
+            onInteract={sendClickTelemetry}
+          />
+        )}
+
+        <AgeGateModal
+          isOpen={showAgeGate}
+          onClose={() => setShowAgeGate(false)}
+          linkTitle={title}
+          onConfirm={handleAgeConfirmed}
+        />
+
+        <ProtectedLinkModal
+          isOpen={showPasswordModal}
+          onClose={() => setShowPasswordModal(false)}
+          linkId={id}
+          linkTitle={title}
+          onSuccess={handleUnlockSuccess}
+        />
+      </>
     );
   }
 
@@ -283,6 +385,17 @@ export function LinkPill({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {badge && (
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider shrink-0 ${
+                  isPageLight
+                    ? "bg-amber-500/15 border border-amber-600/30 text-amber-950"
+                    : "bg-amber-400/15 border border-amber-400/30 text-amber-200"
+                }`}
+              >
+                {badge}
+              </span>
+            )}
             {isPasswordProtected && (
               <span
                 className={`p-1 rounded-full ${
@@ -474,7 +587,7 @@ export function LinkPill({
         target={isPasswordProtected ? undefined : "_blank"}
         rel="noopener noreferrer"
         onClick={handleLinkClick}
-        style={getDynamicStyles()}
+        style={buttonSurface.style}
         className={`group relative flex items-center justify-between w-full min-h-14 px-4 py-3 tactile-press shadow-md shadow-black/20 hover:opacity-95 transition-all duration-150 ${
           isFeatured ? "ring-2 ring-amber-400/80 shadow-[0_0_24px_rgba(251,191,36,0.22)]" : ""
         }`}
@@ -500,7 +613,7 @@ export function LinkPill({
         <div className="flex items-center gap-2 shrink-0">
           {isFeatured && (
             <span
-              className={`hidden xs:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider shrink-0 ${
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider shrink-0 ${
                 isEffectiveBtnLight
                   ? "bg-amber-500/20 border border-amber-600/30 text-amber-950"
                   : "bg-amber-400/20 border border-amber-400/40 text-amber-300"
@@ -564,7 +677,7 @@ export function LinkPill({
 
           <ChevronRight
             className="w-4 h-4 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all"
-            style={{ color: btnTextColor }}
+            style={{ color: buttonSurface.effectiveTextColor }}
           />
         </div>
       </a>

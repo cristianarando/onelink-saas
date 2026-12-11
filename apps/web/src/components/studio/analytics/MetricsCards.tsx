@@ -9,6 +9,7 @@ interface MetricsCardsProps {
   totalClicks: number;
   clicksGrowth: number;
   ctr: number;
+  ctrGrowth?: number;
   activeLinksCount: number;
 }
 
@@ -18,8 +19,15 @@ export function MetricsCards({
   totalClicks,
   clicksGrowth,
   ctr,
+  ctrGrowth,
   activeLinksCount,
 }: MetricsCardsProps) {
+  const computedCtrGrowth =
+    ctrGrowth ??
+    (totalViews > 0 && viewsGrowth > -100
+      ? Number((((1 + clicksGrowth / 100) / (1 + viewsGrowth / 100) - 1) * 100).toFixed(1))
+      : 0);
+
   const cards = [
     {
       title: "Total Views",
@@ -38,7 +46,7 @@ export function MetricsCards({
     {
       title: "Conversion Rate (CTR)",
       value: `${ctr}%`,
-      growth: clicksGrowth - viewsGrowth, // Delta conversion momentum
+      growth: computedCtrGrowth,
       icon: TrendingUp,
       description: "Ratio of visitors that clicked a link",
     },

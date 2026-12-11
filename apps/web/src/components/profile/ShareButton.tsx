@@ -6,9 +6,10 @@ import { Share2, Check } from "lucide-react";
 interface ShareButtonProps {
   title?: string;
   username: string;
+  isPageLight?: boolean;
 }
 
-export function ShareButton({ title, username }: ShareButtonProps) {
+export function ShareButton({ title, username, isPageLight = false }: ShareButtonProps) {
   const [copied, setCopied] = useState(false);
 
   const handleShare = async () => {
@@ -43,7 +44,11 @@ export function ShareButton({ title, username }: ShareButtonProps) {
       type="button"
       onClick={handleShare}
       aria-label="Share Profile"
-      className="w-10 h-10 rounded-full flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/10 active:scale-95 transition-all duration-150"
+      className={`w-10 h-10 rounded-full flex items-center justify-center active:scale-95 transition-all duration-150 ${
+        isPageLight
+          ? "text-zinc-600 hover:text-zinc-950 hover:bg-black/5"
+          : "text-zinc-400 hover:text-white hover:bg-white/10"
+      }`}
     >
       {copied ? (
         <Check className="w-5 h-5 text-emerald-400" />

@@ -103,8 +103,11 @@ export default function StudioAnalyticsPage() {
 
     if (!data) return;
     try {
-      const escape = (val: string | number) =>
-        `"${String(val).replace(/"/g, '""')}"`;
+      const escape = (val: string | number) => {
+        const str = String(val);
+        const safeStr = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+        return `"${safeStr.replace(/"/g, '""')}"`;
+      };
 
       const lines: string[] = [];
       // 1. Report Header
@@ -114,16 +117,16 @@ export default function StudioAnalyticsPage() {
       lines.push("");
 
       // 2. Executive KPI Summary
-      lines.push([escape("--- EXECUTIVE KPI SUMMARY ---")].join(","));
+      lines.push([escape("EXECUTIVE KPI SUMMARY")].join(","));
       lines.push([escape("Metric"), escape("Value"), escape("Growth")].join(","));
       lines.push([escape("Total Profile Views"), escape(data.metrics.totalViews), escape(`${data.metrics.viewsGrowth}%`)].join(","));
       lines.push([escape("Total Outbound Clicks"), escape(data.metrics.totalClicks), escape(`${data.metrics.clicksGrowth}%`)].join(","));
-      lines.push([escape("Click-Through Rate (CTR)"), escape(`${data.metrics.ctr}%`), escape("-")].join(","));
-      lines.push([escape("Active Published Links"), escape(data.metrics.activeLinksCount), escape("-")].join(","));
+      lines.push([escape("Click-Through Rate (CTR)"), escape(`${data.metrics.ctr}%`), escape(typeof data.metrics.ctrGrowth === "number" ? `${data.metrics.ctrGrowth}%` : "N/A")].join(","));
+      lines.push([escape("Active Published Links"), escape(data.metrics.activeLinksCount), escape("N/A")].join(","));
       lines.push("");
 
       // 3. Daily Engagement Time Series
-      lines.push([escape("--- DAILY ENGAGEMENT TELEMETRY ---")].join(","));
+      lines.push([escape("DAILY ENGAGEMENT TELEMETRY")].join(","));
       lines.push([escape("Date"), escape("Page Views"), escape("Outbound Clicks")].join(","));
       data.timeSeries.forEach((t) => {
         lines.push([escape(t.date), escape(t.views), escape(t.clicks)].join(","));
@@ -131,7 +134,7 @@ export default function StudioAnalyticsPage() {
       lines.push("");
 
       // 4. Top Performing Outbound Links
-      lines.push([escape("--- TOP OUTBOUND LINKS PERFORMANCE ---")].join(","));
+      lines.push([escape("TOP OUTBOUND LINKS PERFORMANCE")].join(","));
       lines.push([escape("Rank"), escape("Title"), escape("Target URL"), escape("Clicks"), escape("Share %")].join(","));
       data.topLinks.forEach((l, idx) => {
         lines.push([
@@ -145,7 +148,7 @@ export default function StudioAnalyticsPage() {
       lines.push("");
 
       // 5. Traffic Acquisition Sources
-      lines.push([escape("--- TRAFFIC ACQUISITION SOURCES ---")].join(","));
+      lines.push([escape("TRAFFIC ACQUISITION SOURCES")].join(","));
       lines.push([escape("Source Platform"), escape("Visitor Count"), escape("Percentage")].join(","));
       data.trafficSources.forEach((s) => {
         lines.push([escape(s.name), escape(s.count), escape(`${s.percentage}%`)].join(","));
@@ -153,7 +156,7 @@ export default function StudioAnalyticsPage() {
       lines.push("");
 
       // 6. Device & OS Breakdown
-      lines.push([escape("--- DEVICE & OS BREAKDOWN ---")].join(","));
+      lines.push([escape("DEVICE & OS BREAKDOWN")].join(","));
       lines.push([escape("Device Type"), escape("Visitor Count"), escape("Percentage")].join(","));
       data.deviceBreakdown.forEach((d) => {
         lines.push([escape(d.name), escape(d.count), escape(`${d.percentage}%`)].join(","));
@@ -161,7 +164,7 @@ export default function StudioAnalyticsPage() {
       lines.push("");
 
       // 7. Geographic Country Distribution
-      lines.push([escape("--- GEOGRAPHIC COUNTRY DISTRIBUTION ---")].join(","));
+      lines.push([escape("GEOGRAPHIC COUNTRY DISTRIBUTION")].join(","));
       lines.push([escape("Country Code"), escape("Visitor Count"), escape("Percentage")].join(","));
       (data.countryBreakdown || []).forEach((c) => {
         lines.push([escape(c.name), escape(c.count), escape(`${c.percentage}%`)].join(","));
@@ -338,6 +341,7 @@ export default function StudioAnalyticsPage() {
               totalClicks={data.metrics.totalClicks}
               clicksGrowth={data.metrics.clicksGrowth}
               ctr={data.metrics.ctr}
+              ctrGrowth={data.metrics.ctrGrowth}
               activeLinksCount={data.metrics.activeLinksCount}
             />
           </section>

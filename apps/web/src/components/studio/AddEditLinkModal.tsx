@@ -36,6 +36,14 @@ export interface AddEditLinkModalProps {
   userPlanCode?: string;
 }
 
+function toLocalDatetimeInput(iso?: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 interface FormInnerProps {
   onClose: () => void;
   onSave: (data: Omit<StudioLinkItem, "position" | "clicks" | "id"> & { id?: string }) => Promise<void> | void;
@@ -151,10 +159,10 @@ function AddEditLinkForm({
   );
   const [isActive, setIsActive] = useState(initialItem?.isActive ?? true);
   const [startsAt, setStartsAt] = useState(
-    initialItem?.startsAt ? new Date(initialItem.startsAt).toISOString().slice(0, 16) : ""
+    toLocalDatetimeInput(initialItem?.startsAt)
   );
   const [expiresAt, setExpiresAt] = useState(
-    initialItem?.expiresAt ? new Date(initialItem.expiresAt).toISOString().slice(0, 16) : ""
+    toLocalDatetimeInput(initialItem?.expiresAt)
   );
   const [isPasswordProtected, setIsPasswordProtected] = useState(
     initialItem?.isPasswordProtected ?? false
@@ -264,15 +272,17 @@ function AddEditLinkForm({
       }
     }
 
-    if (isPasswordProtected && isEnterpriseTier && !password.trim()) {
+    const hasExistingPin = Boolean(initialItem?.isPasswordProtected);
+    if (isPasswordProtected && isEnterpriseTier && !password.trim() && !hasExistingPin) {
       setError("Please specify an access PIN or password for protected content.");
       return;
     }
 
+    const trimmedUrl = url.trim();
     const formattedUrl =
-      url.startsWith("http://") || url.startsWith("https://")
-        ? url
-        : `https://${url}`;
+      trimmedUrl.startsWith("http://") || trimmedUrl.startsWith("https://")
+        ? trimmedUrl
+        : `https://${trimmedUrl}`;
 
     const computedThumbnailUrl =
       selectedIcon === "auto"
@@ -294,7 +304,10 @@ function AddEditLinkForm({
         startsAt: !isFreeTier && startsAt ? new Date(startsAt).toISOString() : null,
         expiresAt: !isFreeTier && expiresAt ? new Date(expiresAt).toISOString() : null,
         isPasswordProtected: isEnterpriseTier ? isPasswordProtected : false,
-        password: isEnterpriseTier && isPasswordProtected ? password.trim() : null,
+        password:
+          isEnterpriseTier && isPasswordProtected
+            ? password.trim() || undefined
+            : null,
         isAgeRestricted: isEnterpriseTier ? isAgeRestricted : false,
       });
       onClose();
@@ -941,7 +954,11 @@ function AddEditLinkForm({
                           type="text"
                           value={password}
                           onChange={(e) => setPassword(e.target.value)}
-                          placeholder="Enter access PIN or password (e.g. 4892)"
+                          placeholder={
+                            initialItem?.isPasswordProtected
+                              ? "Leave blank to keep current PIN (or enter a new one)"
+                              : "Enter access PIN or password (e.g. 4892)"
+                          }
                           className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-purple-500/30 text-white text-xs font-mono focus:outline-none focus:border-purple-400"
                         />
                       )}

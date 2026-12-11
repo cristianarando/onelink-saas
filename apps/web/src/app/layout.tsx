@@ -27,48 +27,57 @@ const geistMono = Geist_Mono({
 const interFont = Inter({
   variable: "--font-inter",
   subsets: ["latin"],
+  preload: false,
 });
 
 const jakartaFont = Plus_Jakarta_Sans({
   variable: "--font-jakarta",
   subsets: ["latin"],
+  preload: false,
 });
 
 const spaceGroteskFont = Space_Grotesk({
   variable: "--font-space-grotesk",
   subsets: ["latin"],
+  preload: false,
 });
 
 const jetbrainsMonoFont = JetBrains_Mono({
   variable: "--font-jetbrains-mono",
   subsets: ["latin"],
+  preload: false,
 });
 
 const merriweatherFont = Merriweather({
   variable: "--font-merriweather",
   weight: ["400", "700"],
   subsets: ["latin"],
+  preload: false,
 });
 
 const outfitFont = Outfit({
   variable: "--font-outfit",
   subsets: ["latin"],
+  preload: false,
 });
 
 const playfairFont = Playfair_Display({
   variable: "--font-playfair",
   weight: ["400", "600", "700"],
   subsets: ["latin"],
+  preload: false,
 });
 
 const dmSansFont = DM_Sans({
   variable: "--font-dm-sans",
   subsets: ["latin"],
+  preload: false,
 });
 
 const firaCodeFont = Fira_Code({
   variable: "--font-fira-code",
   subsets: ["latin"],
+  preload: false,
 });
 
 const siteUrl = process.env.NEXT_PUBLIC_APP_URL || "https://onelink.bio";

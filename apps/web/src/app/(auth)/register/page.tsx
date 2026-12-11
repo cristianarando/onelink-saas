@@ -11,6 +11,11 @@ function RegisterForm() {
   const searchParams = useSearchParams();
   const urlError = searchParams.get("error");
   const initialUsername = searchParams.get("username") || "";
+  const redirectParam = searchParams.get("redirect");
+  const safeRedirect =
+    redirectParam && redirectParam.startsWith("/") && !redirectParam.startsWith("//")
+      ? redirectParam
+      : null;
 
   const [username, setUsername] = useState(initialUsername);
   const [email, setEmail] = useState("");
@@ -18,7 +23,7 @@ function RegisterForm() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(urlError);
 
-  // If already authenticated, redirect immediately to Studio
+  // If already authenticated, redirect immediately to Studio or requested safe redirect
   useEffect(() => {
     let active = true;
     const token = typeof window !== "undefined" ? localStorage.getItem("onelink_token") : null;
@@ -28,7 +33,9 @@ function RegisterForm() {
       .then((user) => {
         if (!active) return;
         if (user) {
-          if (user.role === "SUPER_ADMIN") {
+          if (safeRedirect) {
+            router.replace(safeRedirect);
+          } else if (user.role === "SUPER_ADMIN") {
             router.replace("/admin/moderation");
           } else {
             router.replace("/studio/links");
@@ -42,7 +49,7 @@ function RegisterForm() {
     return () => {
       active = false;
     };
-  }, [router]);
+  }, [router, safeRedirect]);
 
   const [checkingUsername, setCheckingUsername] = useState(false);
   const [usernameStatus, setUsernameStatus] = useState<{
@@ -105,7 +112,7 @@ function RegisterForm() {
       if (data.accessToken) {
         localStorage.setItem("onelink_token", data.accessToken);
       }
-      router.push("/studio/links");
+      router.push(safeRedirect || "/studio/links");
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Error creating account.";
       setError(msg);
@@ -272,7 +279,14 @@ function RegisterForm() {
       <div className="text-center mt-6">
         <p className="text-xs text-zinc-400">
           Already have an account?{" "}
-          <Link href="/login" className="text-white hover:underline font-medium">
+          <Link
+            href={
+              safeRedirect
+                ? `/login?redirect=${encodeURIComponent(safeRedirect)}`
+                : "/login"
+            }
+            className="text-white hover:underline font-medium"
+          >
             Sign in
           </Link>
         </p>

@@ -12,6 +12,7 @@ interface ProfileHeaderActionsProps {
   bio?: string | null;
   vcardEnabled?: boolean;
   socialLinks?: Array<{ platform: string; url: string }>;
+  isPageLight?: boolean;
 }
 
 export function ProfileHeaderActions({
@@ -20,6 +21,7 @@ export function ProfileHeaderActions({
   bio,
   vcardEnabled = true,
   socialLinks = [],
+  isPageLight = false,
 }: ProfileHeaderActionsProps) {
   const [session, setSession] = useState<CurrentUserSession | null>(null);
   const [isQrOpen, setIsQrOpen] = useState(false);
@@ -95,13 +97,21 @@ export function ProfileHeaderActions({
     setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
   };
 
+  const iconButtonClass = isPageLight
+    ? "w-8 h-8 rounded-full flex items-center justify-center bg-black/5 hover:bg-black/10 text-zinc-900 border border-black/10 transition-all cursor-pointer active:scale-95"
+    : "w-8 h-8 rounded-full flex items-center justify-center bg-white/10 hover:bg-white/20 text-white border border-white/10 transition-all cursor-pointer active:scale-95";
+
+  const secondaryPillClass = isPageLight
+    ? "text-[11px] font-medium px-2.5 py-1 rounded-full bg-black/5 hover:bg-black/10 text-zinc-900 border border-black/10 transition-all flex items-center gap-1 active:scale-95 shadow-xs"
+    : "text-[11px] font-medium px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-white border border-white/10 transition-all flex items-center gap-1 active:scale-95 shadow-xs";
+
   const vcardButton = vcardEnabled ? (
     <button
       type="button"
       onClick={handleDownloadVCard}
       aria-label="Save Contact Card (.vcf)"
       title="Save Contact Card (.vcf)"
-      className="w-8 h-8 rounded-full flex items-center justify-center bg-white/10 hover:bg-white/20 text-white border border-white/10 transition-all cursor-pointer active:scale-95"
+      className={iconButtonClass}
     >
       <UserPlus className="w-3.5 h-3.5" />
     </button>
@@ -113,7 +123,7 @@ export function ProfileHeaderActions({
       onClick={() => setIsQrOpen(true)}
       aria-label="Show Profile QR Code"
       title="Open QR Code Studio"
-      className="w-8 h-8 rounded-full flex items-center justify-center bg-white/10 hover:bg-white/20 text-white border border-white/10 transition-all cursor-pointer active:scale-95"
+      className={iconButtonClass}
     >
       <QrCode className="w-3.5 h-3.5" />
     </button>
@@ -126,16 +136,20 @@ export function ProfileHeaderActions({
       {isOwner ? (
         <Link
           href="/studio/links"
-          className="text-[11px] font-semibold px-3 py-1 rounded-full bg-white text-zinc-950 hover:bg-zinc-200 transition-all flex items-center gap-1.5 active:scale-95 shadow-sm"
+          className={`text-[11px] font-semibold px-3 py-1 rounded-full transition-all flex items-center gap-1.5 active:scale-95 shadow-sm ${
+            isPageLight
+              ? "bg-zinc-950 text-white hover:bg-zinc-800"
+              : "bg-white text-zinc-950 hover:bg-zinc-200"
+          }`}
           title="Edit your bio page in Studio"
         >
-          <SlidersHorizontal className="w-3 h-3 text-zinc-950" />
+          <SlidersHorizontal className="w-3 h-3" />
           <span>Edit in Studio</span>
         </Link>
       ) : session ? (
         <Link
           href="/studio/links"
-          className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-white border border-white/10 transition-all flex items-center gap-1 active:scale-95 shadow-xs"
+          className={secondaryPillClass}
           title="Go to your Creator Studio"
         >
           <span>My Studio</span>
@@ -144,7 +158,7 @@ export function ProfileHeaderActions({
       ) : (
         <Link
           href="/register"
-          className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-white border border-white/10 transition-all flex items-center gap-1 active:scale-95 shadow-xs"
+          className={secondaryPillClass}
           title="Create your own OneLink page"
         >
           <span>Create your OneLink</span>

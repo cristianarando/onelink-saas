@@ -445,6 +445,9 @@ export class AnalyticsService {
     const viewsGrowth = calcGrowth(currentViews, previousViews);
     const clicksGrowth = calcGrowth(currentClicks, previousClicks);
     const ctr = currentViews > 0 ? Number(((currentClicks / currentViews) * 100).toFixed(1)) : 0;
+    const prevCtrRaw = previousViews > 0 ? (previousClicks / previousViews) * 100 : 0;
+    const currCtrRaw = currentViews > 0 ? (currentClicks / currentViews) * 100 : 0;
+    const ctrGrowth = calcGrowth(currCtrRaw, prevCtrRaw);
 
     const timeSeries: TimeSeriesPoint[] = Array.from(dateMap.entries()).map(([date, data]) => ({
       date,
@@ -524,6 +527,7 @@ export class AnalyticsService {
         totalClicks: currentClicks,
         clicksGrowth,
         ctr,
+        ctrGrowth,
         activeLinksCount: outboundLinks.filter((l) => l.isActive).length,
       },
       timeSeries,

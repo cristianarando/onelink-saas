@@ -161,6 +161,19 @@ export async function fetchCurrentUser(): Promise<CurrentUserSession | null> {
   return apiFetchOptional<CurrentUserSession | null>("/api/auth/me", null);
 }
 
+/**
+ * Exchanges a single-use Google OAuth authorization code for an access token
+ */
+export async function apiExchangeGoogleCode(
+  code: string
+): Promise<{ accessToken: string }> {
+  return apiFetchJson<{ accessToken: string }>(
+    "/api/auth/google/exchange",
+    { method: "POST", body: { code }, auth: false },
+    "Failed to exchange Google authorization code"
+  );
+}
+
 export interface ApiThemeData {
   id?: string;
   name?: string;
@@ -449,6 +462,7 @@ export interface AnalyticsData {
     totalClicks: number;
     clicksGrowth: number;
     ctr: number;
+    ctrGrowth?: number;
     activeLinksCount: number;
   };
   timeSeries: Array<{
@@ -907,6 +921,7 @@ export interface TeamMember {
 
 export interface TeamResponse {
   success?: boolean;
+  inviteToken?: string;
   member?: TeamMember;
   members: TeamMember[];
   maxSeats: number;
@@ -1142,6 +1157,40 @@ export async function apiLeaveCollaboration(
     `/api/billing/collaborations/leave/${memberId}`,
     { method: "POST" },
     "Failed to leave workspace"
+  );
+}
+
+export interface InvitePreview {
+  ownerName: string;
+  ownerUsername: string;
+  inviteeName: string;
+  role: string;
+  status: string;
+  expired: boolean;
+  expiresAt: string | null;
+}
+
+/**
+ * Fetch public preview metadata for a signed workspace invitation token
+ */
+export async function fetchInvitePreview(token: string): Promise<InvitePreview> {
+  return apiFetchJson<InvitePreview>(
+    `/api/billing/collaborations/invite/${encodeURIComponent(token)}`,
+    { auth: false, cache: "no-store" },
+    "Failed to load workspace invitation"
+  );
+}
+
+/**
+ * Accept a workspace invitation using its token as the authenticated user
+ */
+export async function apiAcceptInvite(
+  token: string
+): Promise<{ success: boolean; ownerId: string; role: string }> {
+  return apiFetchJson<{ success: boolean; ownerId: string; role: string }>(
+    `/api/billing/collaborations/invite/${encodeURIComponent(token)}/accept`,
+    { method: "POST" },
+    "Failed to accept workspace invitation"
   );
 }
 

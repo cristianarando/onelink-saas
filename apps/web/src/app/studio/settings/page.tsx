@@ -108,13 +108,13 @@ export default function StudioSettingsPage() {
         if (p && mounted) {
           if (p.id) setProfileId(p.id);
           if (p.username) setUsername(p.username);
-          if (p.title) setTitle(p.title);
-          if (p.bio) setBio(p.bio);
-          if (p.seoTitle) setSeoTitle(p.seoTitle);
-          if (p.seoDesc) setSeoDesc(p.seoDesc);
-          if (p.isPublished !== undefined) setIsPublished(p.isPublished);
-          if (p.searchIndexing !== undefined) setSearchIndexing(p.searchIndexing);
-          if (p.vcardEnabled !== undefined) setVcardEnabled(p.vcardEnabled);
+          setTitle(p.title || "");
+          setBio(p.bio || "");
+          setSeoTitle(p.seoTitle || "");
+          setSeoDesc(p.seoDesc || "");
+          setIsPublished(p.isPublished ?? true);
+          setSearchIndexing(p.searchIndexing ?? true);
+          setVcardEnabled(p.vcardEnabled ?? true);
         }
       } catch {
         // Fallback to default state
@@ -346,13 +346,20 @@ export default function StudioSettingsPage() {
   };
 
   const handleExportJSON = async () => {
-    const fullProfile =
-      (await fetchMyProfile().catch(() => null)) ||
-      (username ? await fetchProfile(username).catch(() => null) : null);
+    const storedWs =
+      typeof window !== "undefined"
+        ? localStorage.getItem("onelink_active_workspace")
+        : null;
+    const fullProfile = storedWs
+      ? username
+        ? await fetchProfile(username).catch(() => null)
+        : null
+      : (await fetchMyProfile().catch(() => null)) ||
+        (username ? await fetchProfile(username).catch(() => null) : null);
 
     const backup = {
-      profileId,
-      username,
+      profileId: fullProfile?.id || profileId,
+      username: fullProfile?.username || username,
       title,
       bio,
       seoTitle,

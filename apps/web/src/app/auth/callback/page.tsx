@@ -4,59 +4,77 @@ import { useEffect, useRef, useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2, AlertCircle } from "lucide-react";
 import Link from "next/link";
-import { fetchCurrentUser, clearAuthToken } from "@/lib/api-client";
+import {
+  apiExchangeGoogleCode,
+  fetchCurrentUser,
+  clearAuthToken,
+} from "@/lib/api-client";
 
 function CallbackContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
   const errorParam = searchParams.get("error");
-  // Latch the initial token before window.history.replaceState strips ?token= from the URL,
+  // Latch the single-use code before window.history.replaceState strips ?code= from the URL,
   // because Next.js App Router updates useSearchParams() synchronously on replaceState.
-  const [initialToken] = useState<string | null>(
-    () =>
-      searchParams.get("token") ||
-      (typeof window !== "undefined" ? localStorage.getItem("onelink_token") : null)
-  );
-  const hasProcessedRef = useRef(false);
+  const [initialCode] = useState<string | null>(() => searchParams.get("code"));
+  const [exchangeError, setExchangeError] = useState<string | null>(null);
+  const exchangePromiseRef = useRef<Promise<{ accessToken: string }> | null>(null);
 
   useEffect(() => {
-    if (errorParam || !initialToken) return;
+    if (errorParam || !initialCode) return;
     let active = true;
 
-    if (!hasProcessedRef.current) {
-      hasProcessedRef.current = true;
+    if (!exchangePromiseRef.current) {
       try {
-        clearAuthToken();
-        localStorage.setItem("onelink_token", initialToken);
         window.history.replaceState({}, "", "/auth/callback");
       } catch {
-        // localStorage or history API may fail in restricted/incognito frames
+        // history API may fail in restricted frames
       }
+      exchangePromiseRef.current = apiExchangeGoogleCode(initialCode);
     }
 
-    fetchCurrentUser()
-      .then((user) => {
+    exchangePromiseRef.current
+      .then(async (res) => {
         if (!active) return;
-        if (user?.role === "SUPER_ADMIN") {
+        clearAuthToken();
+        try {
+          localStorage.setItem("onelink_token", res.accessToken);
+        } catch {
+          throw new Error("Unable to persist authentication session in browser storage.");
+        }
+        const user = await fetchCurrentUser();
+        if (!active) return;
+        if (!user) {
+          clearAuthToken();
+          setExchangeError("Failed to verify your account session after Google sign-in.");
+          return;
+        }
+        if (user.role === "SUPER_ADMIN") {
           router.replace("/admin/moderation");
         } else {
           router.replace("/studio/links");
         }
       })
-      .catch(() => {
-        if (active) {
-          router.replace("/studio/links");
-        }
+      .catch((err: unknown) => {
+        if (!active) return;
+        const msg =
+          err instanceof Error
+            ? err.message
+            : "Google authorization exchange failed.";
+        setExchangeError(msg);
       });
 
     return () => {
       active = false;
     };
-  }, [initialToken, errorParam, router]);
+  }, [initialCode, errorParam, router]);
 
-  const hasError = Boolean(errorParam || !initialToken);
-  const errorMessage = errorParam || "No authorization token received from provider";
+  const hasError = Boolean(errorParam || !initialCode || exchangeError);
+  const errorMessage =
+    errorParam ||
+    exchangeError ||
+    "No authorization code received from provider";
 
   return (
     <div className="w-full max-w-md bg-zinc-900/90 border border-white/10 rounded-2xl p-8 shadow-2xl backdrop-blur-md text-center">

@@ -51,6 +51,7 @@ export interface ProfileAnalyticsResponse {
     totalClicks: number;
     clicksGrowth: number;
     ctr: number;
+    ctrGrowth?: number;
     activeLinksCount: number;
   };
   timeSeries: TimeSeriesPoint[];

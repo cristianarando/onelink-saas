@@ -129,7 +129,7 @@ export function ButtonGeometrySelector({
         <label className="text-xs font-mono uppercase text-zinc-400">
           Corner Radius
         </label>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
           {RADIUS_OPTIONS.map((opt) => {
             const isSelected =
               opt.radius === 9999

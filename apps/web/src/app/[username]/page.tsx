@@ -8,7 +8,7 @@ import { ShareButton } from "@/components/profile/ShareButton";
 import { ProfileHeaderActions } from "@/components/profile/ProfileHeaderActions";
 import { PageViewTracker } from "@/components/profile/PageViewTracker";
 import { getApiBaseUrl } from "@/lib/api-config";
-import { resolveThemeFontFamily } from "@/lib/theme-contrast";
+import { resolveSurfaceTheme } from "@/lib/theme-engine";
 
 interface ProfileData {
   id: string;
@@ -184,7 +184,7 @@ export async function generateMetadata({
 
   if (!profile) {
     return {
-      title: "Profile Not Found | OneLink",
+      title: "Profile Not Found",
       description: "The requested creator profile does not exist.",
     };
   }
@@ -193,7 +193,7 @@ export async function generateMetadata({
 
   if (profile.isUnpublished) {
     return {
-      title: `@${cleanUsername} is Currently Offline | OneLink`,
+      title: `@${cleanUsername} is Currently Offline`,
       description: "This creator bio page is temporarily deactivated.",
     };
   }
@@ -206,7 +206,7 @@ export async function generateMetadata({
   const dynamicOgUrl = profile.ogImageUrl || `/api/og/${cleanUsername}`;
 
   return {
-    title: `${pageTitle} | OneLink`,
+    title: pageTitle,
     description: pageDesc,
     openGraph: {
       title: pageTitle,
@@ -342,18 +342,30 @@ async function ProfileContent({
 
   // Active theme resolution: custom theme takes precedence if defined
   const activeTheme = profile.customTheme || profile.theme;
+  const surface = resolveSurfaceTheme({
+    bgType: activeTheme?.bgType,
+    bgValue: activeTheme?.bgValue,
+    textColor: activeTheme?.textColor,
+    btnStyle: activeTheme?.btnStyle,
+    btnColor: activeTheme?.btnColor,
+    btnTextColor: activeTheme?.btnTextColor,
+    btnRadius:
+      profile.customTheme?.btnRadius ??
+      (activeTheme?.btnStyle === "ROUNDED" ? 9999 : 12),
+    fontFamily: activeTheme?.fontFamily,
+  });
   const bgType = activeTheme?.bgType || "SOLID";
-  const bgValue = activeTheme?.bgValue || "#09090b";
-  const textColor = activeTheme?.textColor || "#fafafa";
-  const btnStyle = activeTheme?.btnStyle || "FILLED";
-  const btnColor = activeTheme?.btnColor || "#27272a";
-  const btnTextColor = activeTheme?.btnTextColor || "#ffffff";
-  const btnRadius =
-    profile.customTheme?.btnRadius ?? (btnStyle === "ROUNDED" ? 9999 : 12);
+  const bgValue = surface.bgValue;
+  const textColor = surface.textColor;
+  const btnStyle = surface.btnStyle;
+  const btnColor = surface.btnColor;
+  const btnTextColor = surface.btnTextColor;
+  const btnRadius = surface.btnRadius;
+  const isPageLight = surface.isPageLight;
 
   const containerStyle: React.CSSProperties = {
     color: textColor,
-    fontFamily: resolveThemeFontFamily(activeTheme?.fontFamily),
+    fontFamily: surface.fontFamily,
     ...(bgType === "IMAGE"
       ? {
           backgroundImage: `linear-gradient(180deg, rgba(9,9,11,0.52) 0%, rgba(9,9,11,0.78) 100%), url("${bgValue.replace(/"/g, "%22")}")`,
@@ -377,10 +389,24 @@ async function ProfileContent({
       <PageViewTracker profileId={profile.id} />
 
       {/* Top Header Bar */}
-      <header className="sticky top-0 z-40 backdrop-blur-md bg-black/20 border-b border-white/5">
+      <header
+        className={`sticky top-0 z-40 backdrop-blur-md ${
+          isPageLight
+            ? "bg-white/75 border-b border-black/10"
+            : "bg-black/20 border-b border-white/5"
+        }`}
+      >
         <div className="flex justify-between items-center w-full max-w-120 mx-auto px-4 py-3">
-          <ShareButton title={profile.title || undefined} username={cleanUsername} />
-          <span className="text-sm font-semibold tracking-tight text-white/90">
+          <ShareButton
+            title={profile.title || undefined}
+            username={cleanUsername}
+            isPageLight={isPageLight}
+          />
+          <span
+            className={`text-sm font-semibold tracking-tight ${
+              isPageLight ? "text-zinc-900" : "text-white/90"
+            }`}
+          >
             @{cleanUsername}
           </span>
           <ProfileHeaderActions
@@ -389,6 +415,7 @@ async function ProfileContent({
             bio={profile.bio}
             vcardEnabled={profile.vcardEnabled !== false}
             socialLinks={profile.socialLinks}
+            isPageLight={isPageLight}
           />
         </div>
       </header>

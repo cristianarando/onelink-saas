@@ -30,7 +30,7 @@ export default function Home() {
   const [checkingSlug, setCheckingSlug] = useState(false);
   const [slugStatus, setSlugStatus] = useState<{ available: boolean; reason?: string } | null>(null);
   const [pricingInterval, setPricingInterval] = useState<"MONTHLY" | "YEARLY">("MONTHLY");
-  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
+  const [isRedirecting, setIsRedirecting] = useState(false);
 
   const cleanClaimSlug = claimSlug.replace(/^@/, "").toLowerCase().trim();
   const effectiveSlugStatus = cleanClaimSlug.length >= 3 ? slugStatus : null;
@@ -43,25 +43,24 @@ export default function Home() {
       await Promise.resolve();
       const token = typeof window !== "undefined" ? localStorage.getItem("onelink_token") : null;
       if (!token) {
-        if (active) setIsCheckingAuth(false);
         return;
       }
 
       try {
         const user = await fetchCurrentUser();
         if (!active) return;
-        if (user) {
-          if (user.role === "SUPER_ADMIN") {
-            router.replace("/admin/moderation");
-          } else {
-            router.replace("/studio/links");
-          }
+        if (user?.role === "SUPER_ADMIN") {
+          setIsRedirecting(true);
+          router.replace("/admin/moderation");
+        } else if (user?.profile?.id) {
+          setIsRedirecting(true);
+          router.replace("/studio/links");
         } else {
           clearAuthToken();
-          setIsCheckingAuth(false);
+          setIsRedirecting(false);
         }
       } catch {
-        if (active) setIsCheckingAuth(false);
+        if (active) setIsRedirecting(false);
       }
     };
 
@@ -98,7 +97,7 @@ export default function Home() {
     };
   }, [claimSlug]);
 
-  if (isCheckingAuth && typeof window !== "undefined" && localStorage.getItem("onelink_token")) {
+  if (isRedirecting) {
     return (
       <div className="min-h-screen bg-[#09090b] flex flex-col items-center justify-center text-white selection:bg-white/20">
         <div className="w-12 h-12 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center animate-pulse shadow-xl">

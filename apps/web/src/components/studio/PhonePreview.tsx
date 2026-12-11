@@ -22,7 +22,10 @@ import { renderLinkIcon } from "./IconHelper";
 import { SocialIcon } from "@/components/profile/SocialIcon";
 import { EmbedBlock } from "@/components/profile/EmbedBlock";
 import { formatExpirationCountdown } from "@/lib/embed-parser";
-import { isLightColor, resolveThemeFontFamily } from "@/lib/theme-contrast";
+import {
+  getSurfaceButtonStyle,
+  resolveSurfaceTheme,
+} from "@/lib/theme-engine";
 import { QrCodeModal } from "./QrCodeModal";
 
 export interface PhonePreviewTheme {
@@ -108,71 +111,45 @@ export function PhonePreview({
   };
 
   const getLinkIcon = (url: string, thumbnailUrl?: string | null) => {
-    return renderLinkIcon(thumbnailUrl, url, "w-3.5 h-3.5 text-zinc-300");
+    return renderLinkIcon(thumbnailUrl, url, "w-3.5 h-3.5 text-current opacity-85");
   };
 
-  const isImage =
-    theme?.bgType === "IMAGE" ||
-    Boolean(theme?.bgValue && (theme.bgValue.startsWith("http://") || theme.bgValue.startsWith("https://")));
-  const isGradient =
-    !isImage &&
-    (theme?.bgType === "GRADIENT" ||
-      (Boolean(theme?.bgValue) && theme!.bgValue!.includes("gradient")));
-  const screenBgStyle: React.CSSProperties = isImage
+  const surface = resolveSurfaceTheme({
+    bgType: theme?.bgType,
+    bgValue: theme?.bgValue || "#0e0e10",
+    btnStyle: theme?.btnStyle || "ROUNDED",
+    btnColor: theme?.btnColor || "#18181b",
+    btnTextColor: theme?.btnTextColor || "#fafafa",
+    textColor: theme?.textColor || "#fafafa",
+    btnRadius: typeof theme?.btnRadius === "number" ? theme.btnRadius : 9999,
+    fontFamily: theme?.fontFamily,
+  });
+  const buttonSurface = getSurfaceButtonStyle({
+    bgType: theme?.bgType,
+    bgValue: theme?.bgValue || "#0e0e10",
+    btnStyle: theme?.btnStyle || "ROUNDED",
+    btnColor: theme?.btnColor || "#18181b",
+    btnTextColor: theme?.btnTextColor || "#fafafa",
+    textColor: theme?.textColor || "#fafafa",
+    btnRadius: typeof theme?.btnRadius === "number" ? theme.btnRadius : 9999,
+    fontFamily: theme?.fontFamily,
+  });
+
+  const screenBgStyle: React.CSSProperties = surface.isImage
     ? {
-        backgroundImage: `linear-gradient(180deg, rgba(9,9,11,0.52) 0%, rgba(9,9,11,0.78) 100%), url("${(theme?.bgValue || "").replace(/"/g, "%22")}")`,
+        backgroundImage: `linear-gradient(180deg, rgba(9,9,11,0.52) 0%, rgba(9,9,11,0.78) 100%), url("${surface.bgValue.replace(/"/g, "%22")}")`,
         backgroundSize: "cover",
         backgroundPosition: "center",
         backgroundColor: "#09090b",
       }
-    : isGradient
-      ? { backgroundImage: theme?.bgValue, backgroundColor: "#09090b" }
-      : { backgroundColor: theme?.bgValue || "#0e0e10" };
-  const previewTextColor = theme?.textColor || "#fafafa";
-  const previewFont = resolveThemeFontFamily(theme?.fontFamily);
+    : surface.isGradient
+      ? { backgroundImage: surface.bgValue, backgroundColor: "#09090b" }
+      : { backgroundColor: surface.bgValue };
+  const previewTextColor = surface.textColor;
+  const previewFont = surface.fontFamily;
 
-  const isPageLight = isImage ? false : isLightColor(theme?.bgValue);
-  const isEffectiveBtnLight =
-    theme?.btnStyle === "OUTLINE" || theme?.btnStyle === "GLASS"
-      ? isPageLight
-      : isLightColor(theme?.btnColor);
-
-  const getButtonInlineStyle = (): React.CSSProperties => {
-    const radius = typeof theme?.btnRadius === "number" ? theme.btnRadius : 9999;
-    const btnColor = theme?.btnColor || "#18181b";
-    const btnTextColor = theme?.btnTextColor || "#fafafa";
-    const btnStyle = theme?.btnStyle || "ROUNDED";
-
-    const base: React.CSSProperties = {
-      borderRadius: `${radius}px`,
-      color: btnTextColor,
-    };
-
-    if (btnStyle === "GLASS") {
-      base.backgroundColor = btnColor.startsWith("rgba") ? btnColor : "rgba(255, 255, 255, 0.14)";
-      base.border = isPageLight ? "1px solid rgba(0, 0, 0, 0.15)" : "1px solid rgba(255, 255, 255, 0.24)";
-      base.backdropFilter = "blur(14px)";
-      base.WebkitBackdropFilter = "blur(14px)";
-      base.boxShadow = "0 6px 18px rgba(0, 0, 0, 0.18)";
-    } else if (btnStyle === "FILLED" || btnStyle === "ROUNDED") {
-      base.backgroundColor = btnColor;
-      base.border =
-        isEffectiveBtnLight && isPageLight
-          ? "1px solid rgba(0, 0, 0, 0.12)"
-          : "1px solid rgba(255, 255, 255, 0.1)";
-      if (isEffectiveBtnLight && isPageLight) {
-        base.boxShadow = "0 1px 3px rgba(0, 0, 0, 0.05)";
-      }
-    } else if (btnStyle === "OUTLINE") {
-      base.backgroundColor = "transparent";
-      base.border = `2px solid ${btnColor}`;
-    } else if (btnStyle === "SHADOW") {
-      base.backgroundColor = btnColor;
-      base.boxShadow = "3px 3px 0px rgba(0, 0, 0, 0.85)";
-      base.border = "2px solid #000000";
-    }
-    return base;
-  };
+  const isPageLight = surface.isPageLight;
+  const isEffectiveBtnLight = buttonSurface.isEffectiveBtnLight;
 
   const effectiveAvatar =
     avatarUrl && avatarUrl.trim().length > 0
@@ -317,10 +294,10 @@ export function PhonePreview({
                   isFeatured={item.isFeatured}
                   countdownLabel={formatExpirationCountdown(item.expiresAt, now)}
                   isPageLight={isPageLight}
-                  btnStyle={theme?.btnStyle}
-                  btnColor={theme?.btnColor}
-                  btnTextColor={theme?.btnTextColor}
-                  btnRadius={theme?.btnRadius}
+                  btnStyle={surface.btnStyle}
+                  btnColor={surface.btnColor}
+                  btnTextColor={buttonSurface.effectiveTextColor}
+                  btnRadius={surface.btnRadius}
                   compactPreview
                 />
               );
@@ -389,16 +366,19 @@ export function PhonePreview({
                 href={item.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                style={getButtonInlineStyle()}
+                style={buttonSurface.style}
                 className={`phone-item w-full flex items-center justify-between p-3 text-left transition-all duration-150 group cursor-pointer shadow-sm ${
                   item.isFeatured ? "ring-2 ring-amber-400/80 shadow-[0_0_18px_rgba(251,191,36,0.22)]" : ""
                 }`}
               >
-                <div className="flex items-center space-x-2.5 min-w-0 pr-2">
+                <div
+                  className="flex items-center space-x-2.5 min-w-0 pr-2"
+                  style={{ color: buttonSurface.effectiveTextColor }}
+                >
                   <div className="shrink-0">{getLinkIcon(item.url, item.thumbnailUrl)}</div>
                   <span
                     className="text-xs truncate font-medium group-hover:opacity-80 transition-opacity"
-                    style={{ color: theme?.btnTextColor || "#fafafa" }}
+                    style={{ color: buttonSurface.effectiveTextColor }}
                   >
                     {item.title}
                   </span>
@@ -454,7 +434,7 @@ export function PhonePreview({
                   )}
                   <ChevronRight
                     className="w-3.5 h-3.5 opacity-40 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all"
-                    style={{ color: theme?.btnTextColor || "#fafafa" }}
+                    style={{ color: buttonSurface.effectiveTextColor }}
                   />
                 </div>
               </a>

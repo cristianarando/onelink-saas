@@ -79,7 +79,9 @@ export const TeamGovernanceSection: React.FC<TeamGovernanceSectionProps> = ({
       
       const invitedMember = res.member || res.members[res.members.length - 1];
       const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
-      const inviteUrl = `${origin}/register?invite=${invitedMember?.id || "token"}&email=${encodeURIComponent(invitedMember?.email || inviteEmail.trim())}`;
+      const inviteUrl = res.inviteToken
+        ? `${origin}/invite/${res.inviteToken}`
+        : `${origin}/register?invite=${invitedMember?.id || "token"}&email=${encodeURIComponent(invitedMember?.email || inviteEmail.trim())}`;
       
       setInviteResult({
         email: invitedMember?.email || inviteEmail.trim(),

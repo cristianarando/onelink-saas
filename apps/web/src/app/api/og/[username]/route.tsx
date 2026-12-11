@@ -56,6 +56,56 @@ function resolveCardColors(profile: OgProfilePayload | null): {
   };
 }
 
+function isSafePublicAvatarUrl(rawUrl: string): boolean {
+  if (!rawUrl) return false;
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:") return false;
+    if (parsed.username || parsed.password) return false;
+    if (parsed.pathname.toLowerCase().endsWith(".svg")) return false;
+
+    const rawHost = parsed.hostname.toLowerCase();
+    const host = rawHost.startsWith("[") && rawHost.endsWith("]")
+      ? rawHost.slice(1, -1)
+      : rawHost;
+
+    if (
+      !host ||
+      !host.includes(".") ||
+      host === "localhost" ||
+      host.endsWith(".local") ||
+      host.endsWith(".internal") ||
+      host.endsWith(".localhost") ||
+      host.includes(":")
+    ) {
+      return false;
+    }
+
+    const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+    if (ipv4) {
+      const octets = ipv4.slice(1).map((n) => parseInt(n, 10));
+      if (octets.some((n) => Number.isNaN(n) || n > 255)) return false;
+      const [a, b] = octets;
+      if (
+        a === 0 ||
+        a === 10 ||
+        a === 127 ||
+        (a === 100 && b >= 64 && b <= 127) ||
+        (a === 169 && b === 254) ||
+        (a === 172 && b >= 16 && b <= 31) ||
+        (a === 192 && b === 168) ||
+        a >= 224
+      ) {
+        return false;
+      }
+    }
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function GET(
   _req: NextRequest,
   context: { params: Promise<{ username: string }> }
@@ -84,8 +134,7 @@ export async function GET(
   const linksCount = Array.isArray(profile?.links) ? profile.links.length : 0;
 
   const avatarUrl = profile?.avatarUrl?.trim() || "";
-  const hasSafeRasterAvatar =
-    avatarUrl.startsWith("https://") && !avatarUrl.toLowerCase().endsWith(".svg");
+  const hasSafeRasterAvatar = isSafePublicAvatarUrl(avatarUrl);
   const initial = displayName.replace(/^@/, "").charAt(0).toUpperCase() || "O";
 
   const palette = resolveCardColors(profile);
