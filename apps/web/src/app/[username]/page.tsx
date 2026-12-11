@@ -8,7 +8,11 @@ import { ShareButton } from "@/components/profile/ShareButton";
 import { ProfileHeaderActions } from "@/components/profile/ProfileHeaderActions";
 import { PageViewTracker } from "@/components/profile/PageViewTracker";
 import { getApiBaseUrl } from "@/lib/api-config";
-import { resolveSurfaceTheme } from "@/lib/theme-engine";
+import {
+  getSubstrateBackgroundLayers,
+  resolveSurfaceTheme,
+} from "@/lib/theme-engine";
+import { HeroArtworkBanner } from "@/components/profile/HeroArtworkBanner";
 
 interface ProfileData {
   id: string;
@@ -26,6 +30,7 @@ interface ProfileData {
     name: string;
     bgType: "SOLID" | "GRADIENT" | "IMAGE";
     bgValue: string;
+    bgPattern?: string | null;
     btnStyle: "FILLED" | "OUTLINE" | "SHADOW" | "ROUNDED" | "GLASS";
     btnColor: string;
     btnTextColor: string;
@@ -35,6 +40,12 @@ interface ProfileData {
   customTheme?: {
     bgType: "SOLID" | "GRADIENT" | "IMAGE";
     bgValue: string;
+    bgPattern?: string;
+    bgScrimOpacity?: number;
+    bgBlur?: number;
+    cardStyle?: string;
+    heroArtwork?: string | null;
+    accentColor?: string | null;
     btnStyle: "FILLED" | "OUTLINE" | "SHADOW" | "ROUNDED" | "GLASS";
     btnColor: string;
     btnTextColor: string;
@@ -345,6 +356,12 @@ async function ProfileContent({
   const surface = resolveSurfaceTheme({
     bgType: activeTheme?.bgType,
     bgValue: activeTheme?.bgValue,
+    bgPattern: profile.customTheme?.bgPattern ?? profile.theme?.bgPattern,
+    bgScrimOpacity: profile.customTheme?.bgScrimOpacity,
+    bgBlur: profile.customTheme?.bgBlur,
+    cardStyle: profile.customTheme?.cardStyle,
+    heroArtwork: profile.customTheme?.heroArtwork,
+    accentColor: profile.customTheme?.accentColor,
     textColor: activeTheme?.textColor,
     btnStyle: activeTheme?.btnStyle,
     btnColor: activeTheme?.btnColor,
@@ -354,7 +371,6 @@ async function ProfileContent({
       (activeTheme?.btnStyle === "ROUNDED" ? 9999 : 12),
     fontFamily: activeTheme?.fontFamily,
   });
-  const bgType = activeTheme?.bgType || "SOLID";
   const bgValue = surface.bgValue;
   const textColor = surface.textColor;
   const btnStyle = surface.btnStyle;
@@ -363,19 +379,20 @@ async function ProfileContent({
   const btnRadius = surface.btnRadius;
   const isPageLight = surface.isPageLight;
 
+  const bgLayers = getSubstrateBackgroundLayers({
+    bgType: activeTheme?.bgType,
+    bgValue,
+    bgPattern: surface.bgPattern,
+    bgScrimOpacity: surface.bgScrimOpacity,
+    bgBlur: surface.bgBlur,
+    accentColor: surface.accentColor,
+    btnColor,
+  });
+
   const containerStyle: React.CSSProperties = {
+    ...bgLayers.containerStyle,
     color: textColor,
     fontFamily: surface.fontFamily,
-    ...(bgType === "IMAGE"
-      ? {
-          backgroundImage: `linear-gradient(180deg, rgba(9,9,11,0.52) 0%, rgba(9,9,11,0.78) 100%), url("${bgValue.replace(/"/g, "%22")}")`,
-          backgroundSize: "cover",
-          backgroundPosition: "center",
-          backgroundColor: "#09090b",
-        }
-      : bgType === "GRADIENT"
-        ? { backgroundImage: bgValue }
-        : { backgroundColor: bgValue }),
   };
 
   const displayName = profile.title || `@${cleanUsername}`;
@@ -384,8 +401,25 @@ async function ProfileContent({
   return (
     <div
       style={containerStyle}
-      className="min-h-screen flex flex-col justify-between selection:bg-white/20 selection:text-white transition-colors duration-300"
+      className="relative min-h-screen flex flex-col justify-between overflow-x-clip selection:bg-white/20 selection:text-white transition-colors duration-300"
     >
+      {(bgLayers.wallpaperStyle || bgLayers.scrimStyle || bgLayers.patternStyle) && (
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 pointer-events-none z-0 overflow-hidden"
+        >
+          {bgLayers.wallpaperStyle && (
+            <div className="absolute inset-0" style={bgLayers.wallpaperStyle} />
+          )}
+          {bgLayers.scrimStyle && (
+            <div className="absolute inset-0" style={bgLayers.scrimStyle} />
+          )}
+          {bgLayers.patternStyle && (
+            <div className="absolute inset-0" style={bgLayers.patternStyle} />
+          )}
+        </div>
+      )}
+
       <PageViewTracker profileId={profile.id} />
 
       {/* Top Header Bar */}
@@ -421,12 +455,29 @@ async function ProfileContent({
       </header>
 
       {/* Main Content Column */}
-      <main className="w-full max-w-120 mx-auto px-4 flex-1 flex flex-col items-center relative pt-8 pb-12">
+      <main className="w-full max-w-120 mx-auto px-4 flex-1 flex flex-col items-center relative z-10 pt-8 pb-12">
         {/* Creator Identity Header */}
         <div className="flex flex-col items-center text-center w-full mb-8">
+          <HeroArtworkBanner
+            artworkId={surface.heroArtwork}
+            accentColor={surface.accentColor}
+            secondaryColor={textColor}
+            isLight={isPageLight}
+            uid={`pub-${profile.id}`}
+            className={`w-full max-w-sm h-24 sm:h-28 mb-4 rounded-2xl border shadow-sm ${
+              isPageLight ? "border-black/10" : "border-white/10"
+            }`}
+          />
+
           {/* Avatar with Glow Effect */}
           <div className="relative mb-4">
-            <div className="w-24 h-24 rounded-full p-0.5 bg-linear-to-tr from-white/30 via-zinc-600 to-white/10 shadow-2xl shadow-black/50">
+            <div
+              className={`w-24 h-24 rounded-full p-0.5 bg-linear-to-tr ${
+                isPageLight
+                  ? "from-black/20 via-zinc-300 to-black/10 shadow-lg shadow-black/10"
+                  : "from-white/30 via-zinc-600 to-white/10 shadow-2xl shadow-black/50"
+              }`}
+            >
               {profile.avatarUrl ? (
                 /* eslint-disable-next-line @next/next/no-img-element */
                 <img
@@ -435,7 +486,13 @@ async function ProfileContent({
                   className="w-full h-full object-cover rounded-full"
                 />
               ) : (
-                <div className="w-full h-full rounded-full bg-zinc-800 flex items-center justify-center text-2xl font-bold text-white">
+                <div
+                  className={`w-full h-full rounded-full flex items-center justify-center text-2xl font-bold ${
+                    isPageLight
+                      ? "bg-zinc-200 text-zinc-900"
+                      : "bg-zinc-800 text-white"
+                  }`}
+                >
                   {avatarFallback}
                 </div>
               )}
@@ -448,11 +505,21 @@ async function ProfileContent({
               {displayName}
             </h1>
           </div>
-          <p className="text-xs font-mono text-zinc-400 mb-1">@{cleanUsername}</p>
+          <p
+            className={`text-xs font-mono mb-1 ${
+              isPageLight ? "text-zinc-600" : "text-zinc-400"
+            }`}
+          >
+            @{cleanUsername}
+          </p>
 
           {/* Bio text */}
           {profile.bio && (
-            <p className="text-sm text-zinc-400 max-w-90 leading-relaxed mt-1">
+            <p
+              className={`text-sm max-w-90 leading-relaxed mt-1 ${
+                isPageLight ? "text-zinc-600" : "text-zinc-400"
+              }`}
+            >
               {profile.bio}
             </p>
           )}
@@ -465,6 +532,7 @@ async function ProfileContent({
                   key={social.id}
                   platform={social.platform}
                   url={social.url}
+                  isPageLight={isPageLight}
                 />
               ))}
             </div>
@@ -496,6 +564,8 @@ async function ProfileContent({
                 btnColor={btnColor}
                 btnTextColor={btnTextColor}
                 btnRadius={btnRadius}
+                cardStyle={surface.cardStyle}
+                accentColor={surface.accentColor}
                 isPasswordProtected={link.isPasswordProtected}
                 isAgeRestricted={link.isAgeRestricted}
                 pageBgColor={bgValue}
@@ -503,7 +573,11 @@ async function ProfileContent({
               />
             ))
           ) : (
-            <div className="text-center py-10 text-zinc-500 text-sm">
+            <div
+              className={`text-center py-10 text-sm ${
+                isPageLight ? "text-zinc-600" : "text-zinc-500"
+              }`}
+            >
               No links published yet.
             </div>
           )}
@@ -512,14 +586,32 @@ async function ProfileContent({
 
       {/* Minimalistic Carbon Footer (Hidden for Pro & Enterprise creators) */}
       {!profile.removeBranding && (
-        <footer className="w-full border-t border-white/5 py-8 px-4 text-center">
-          <div className="flex flex-col items-center justify-center gap-2 max-w-120 mx-auto text-xs text-zinc-500">
+        <footer
+          className={`relative z-10 w-full border-t py-8 px-4 text-center ${
+            isPageLight ? "border-black/10" : "border-white/5"
+          }`}
+        >
+          <div
+            className={`flex flex-col items-center justify-center gap-2 max-w-120 mx-auto text-xs ${
+              isPageLight ? "text-zinc-600" : "text-zinc-500"
+            }`}
+          >
             <Link
               href="/"
-              className="flex items-center gap-1.5 font-semibold text-zinc-400 hover:text-white transition-colors"
+              className={`flex items-center gap-1.5 font-semibold transition-colors ${
+                isPageLight
+                  ? "text-zinc-800 hover:text-zinc-950"
+                  : "text-zinc-400 hover:text-white"
+              }`}
             >
               <span>OneLink</span>
-              <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-white/10 text-zinc-300">
+              <span
+                className={`text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded ${
+                  isPageLight
+                    ? "bg-black/8 text-zinc-800"
+                    : "bg-white/10 text-zinc-300"
+                }`}
+              >
                 Platform
               </span>
             </Link>

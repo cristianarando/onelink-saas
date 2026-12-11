@@ -14,6 +14,8 @@ import {
   Loader2,
   X,
   Eye,
+  Layers,
+  Image as ImageIcon,
 } from "lucide-react";
 import { ThemePreset, ThemePresetCard } from "@/components/studio/appearance/ThemePresetCard";
 import {
@@ -23,11 +25,20 @@ import {
 import { TypographySelector } from "@/components/studio/appearance/TypographySelector";
 import { PhonePreview } from "@/components/studio/PhonePreview";
 import { StudioLinkItem } from "@/components/studio/LinkCard";
-import { CANONICAL_THEME_PRESETS } from "@repo/shared";
+import { HeroArtworkBanner } from "@/components/profile/HeroArtworkBanner";
+import { HERO_ARTWORK_OPTIONS } from "@/lib/hero-artworks";
+import { getSubstrateBackgroundLayers, isLightColor } from "@/lib/theme-engine";
+import {
+  CANONICAL_THEME_PRESETS,
+  type BgPattern,
+  type CardSurfaceStyle,
+  type HeroArtworkId,
+} from "@repo/shared";
 import {
   fetchProfile,
   fetchCurrentUser,
   fetchMyProfile,
+  fetchMySubscription,
   fetchProfileLinks,
   fetchSocialLinks,
   SocialLinkItem,
@@ -35,6 +46,46 @@ import {
   apiUpdateProfile,
   apiCheckUsername,
 } from "@/lib/api-client";
+
+const SUBSTRATE_PATTERNS: Array<{
+  id: BgPattern;
+  label: string;
+  description: string;
+  isPro: boolean;
+}> = [
+  { id: "MINIMAL", label: "Minimal Clean", description: "Pure surface", isPro: false },
+  { id: "AURORA", label: "Aurora Glow", description: "Soft radial nebula", isPro: true },
+  { id: "GRID", label: "Arch Grid", description: "28px hairline grid", isPro: true },
+  { id: "DOTS", label: "Dot Matrix", description: "20px precision dots", isPro: true },
+  { id: "CONTOUR", label: "Topo Contour", description: "Layered topo rings", isPro: true },
+];
+
+const ACCENT_SWATCHES = [
+  "#10b981",
+  "#38bdf8",
+  "#a855f7",
+  "#f43f5e",
+  "#f59e0b",
+  "#fafafa",
+];
+
+const SECTION_JUMPS = [
+  { id: "section-profile", label: "Profile" },
+  { id: "section-themes", label: "Themes" },
+  { id: "section-atmosphere", label: "Atmosphere" },
+  { id: "section-buttons", label: "Buttons" },
+  { id: "section-typography", label: "Type" },
+];
+
+function normalizeHex6(color?: string | null, fallback = "#10b981"): string {
+  const raw = color?.trim() || "";
+  if (/^#[0-9a-fA-F]{6}$/.test(raw)) return raw;
+  if (/^#[0-9a-fA-F]{3}$/.test(raw)) {
+    const [, a, b, c] = raw;
+    return `#${a}${a}${b}${b}${c}${c}`;
+  }
+  return fallback;
+}
 
 const PRESET_AVATARS = [
   {
@@ -108,44 +159,65 @@ function findMatchingPreset(themeData: {
   bgValue?: string;
   btnColor?: string;
   name?: string;
+  bgPattern?: string;
+  cardStyle?: string;
 }): ThemePreset | undefined {
   if (!themeData) return undefined;
   const bg = (themeData.bgValue || "").toLowerCase().trim();
   const btn = (themeData.btnColor || "").toLowerCase().trim();
   const name = (themeData.name || "").toLowerCase().trim();
+  const pattern = (themeData.bgPattern || "MINIMAL").toUpperCase();
+  const cStyle = (themeData.cardStyle || "DEFAULT").toUpperCase();
 
-  // 1. Canonical database preset name match
+  // 1. Canonical database preset name match (only when substrate/card overrides match preset)
+  const matchesPresetModifiers = (preset: ThemePreset) =>
+    (preset.bgPattern ?? "MINIMAL") === pattern &&
+    (preset.cardStyle ?? "DEFAULT") === cStyle;
+
   if (name === "minimal dark" || name === "obsidian carbon") {
-    return THEME_PRESETS.find((p) => p.id === "obsidian-carbon");
+    const p = THEME_PRESETS.find((x) => x.id === "obsidian-carbon");
+    if (p && matchesPresetModifiers(p)) return p;
   }
   if (name === "clean light" || name === "minimalist paper" || name === "alpine snow") {
-    return THEME_PRESETS.find((p) => p.id === "minimalist-paper");
+    const p = THEME_PRESETS.find((x) => x.id === "minimalist-paper");
+    if (p && matchesPresetModifiers(p)) return p;
   }
   if (name === "sunset aurora" || name === "sunset glow") {
-    return THEME_PRESETS.find((p) => p.id === "sunset-aurora");
+    const p = THEME_PRESETS.find((x) => x.id === "sunset-aurora");
+    if (p && matchesPresetModifiers(p)) return p;
   }
   if (name === "forest emerald" || name === "emerald forest") {
-    return THEME_PRESETS.find((p) => p.id === "emerald-forest");
+    const p = THEME_PRESETS.find((x) => x.id === "emerald-forest");
+    if (p && matchesPresetModifiers(p)) return p;
   }
   if (name === "cyberpunk neon" || name === "cyberpunk glow") {
-    return THEME_PRESETS.find((p) => p.id === "cyberpunk-neon");
+    const p = THEME_PRESETS.find((x) => x.id === "cyberpunk-neon");
+    if (p && matchesPresetModifiers(p)) return p;
   }
-  const byName = THEME_PRESETS.find((p) => p.name.toLowerCase() === name);
+  const byName = THEME_PRESETS.find(
+    (p) => p.name.toLowerCase() === name && matchesPresetModifiers(p)
+  );
   if (byName) return byName;
 
   // 2. Exact match against THEME_PRESETS
   for (const preset of THEME_PRESETS) {
-    if (preset.bgValue.toLowerCase() === bg && preset.btnColor.toLowerCase() === btn) {
+    if (
+      preset.bgValue.toLowerCase() === bg &&
+      preset.btnColor.toLowerCase() === btn &&
+      matchesPresetModifiers(preset)
+    ) {
       return preset;
     }
   }
 
   // 3. Known legacy color equivalencies
-  if (bg === "#09090b" && (btn === "#27272a" || btn === "#18181b")) {
-    return THEME_PRESETS.find((p) => p.id === "obsidian-carbon");
-  }
-  if ((bg === "#f4f4f5" || bg === "#fafafa" || bg === "#f8fafc") && (btn === "#ffffff" || btn === "#18181b")) {
-    return THEME_PRESETS.find((p) => p.id === "minimalist-paper");
+  if (pattern === "MINIMAL" && cStyle === "DEFAULT") {
+    if (bg === "#09090b" && (btn === "#27272a" || btn === "#18181b")) {
+      return THEME_PRESETS.find((p) => p.id === "obsidian-carbon");
+    }
+    if ((bg === "#f4f4f5" || bg === "#fafafa" || bg === "#f8fafc") && (btn === "#ffffff" || btn === "#18181b")) {
+      return THEME_PRESETS.find((p) => p.id === "minimalist-paper");
+    }
   }
 
   return undefined;
@@ -168,6 +240,13 @@ export default function StudioAppearancePage() {
   const [selectedThemeId, setSelectedThemeId] = useState<string>("obsidian-carbon");
   const [bgType, setBgType] = useState<"SOLID" | "GRADIENT" | "IMAGE">("SOLID");
   const [bgValue, setBgValue] = useState<string>("#09090b");
+  const [bgPattern, setBgPattern] = useState<BgPattern>("MINIMAL");
+  const [bgScrimOpacity, setBgScrimOpacity] = useState<number>(62);
+  const [bgBlur, setBgBlur] = useState<number>(0);
+  const [cardStyle, setCardStyle] = useState<CardSurfaceStyle>("DEFAULT");
+  const [heroArtwork, setHeroArtwork] = useState<HeroArtworkId>("none");
+  const [accentColor, setAccentColor] = useState<string>("#10b981");
+  const [isProOrHigher, setIsProOrHigher] = useState<boolean>(false);
   const [btnRadius, setBtnRadius] = useState<number>(9999);
   const [btnStyle, setBtnStyle] = useState<ButtonSurfaceStyle>("FILLED");
   const [btnColor, setBtnColor] = useState<string>("#18181b");
@@ -225,6 +304,7 @@ export default function StudioAppearancePage() {
       let targetProfileId = "";
 
       // Check if an active workspace is selected in localStorage
+      let workspaceIsPro = false;
       const activeWs = localStorage.getItem("onelink_active_workspace");
       if (activeWs) {
         try {
@@ -235,20 +315,45 @@ export default function StudioAppearancePage() {
           if (parsedWs.ownerProfileId) {
             targetProfileId = parsedWs.ownerProfileId;
           }
+          if (parsedWs.ownerPlan === "PRO" || parsedWs.ownerPlan === "ENTERPRISE") {
+            workspaceIsPro = true;
+          }
         } catch {
           // Ignore
         }
       }
 
-      if (!targetUsername) {
-        try {
-          const userSession = await fetchCurrentUser();
-          if (userSession?.profile?.username) {
-            targetUsername = userSession.profile.username;
-            targetProfileId = userSession.profile.id || "";
-          }
-        } catch {
-          // Ignore
+      try {
+        const [userSession, subscription] = await Promise.all([
+          fetchCurrentUser().catch(() => null),
+          fetchMySubscription().catch(() => null),
+        ]);
+
+        if (!targetUsername && userSession?.profile?.username) {
+          targetUsername = userSession.profile.username;
+          targetProfileId = userSession.profile.id || "";
+        }
+
+        const userEmail = userSession?.email?.toLowerCase() || "";
+        const isFounder = [
+          "cris@onelink.bio",
+          "crisarando10@gmail.com",
+          "crisarandosyse@gmail.com",
+        ].includes(userEmail);
+        const isPrivRole =
+          userSession?.role === "OWNER" || userSession?.role === "SUPER_ADMIN";
+        const subPlanCode = subscription?.plan?.code;
+        const hasProFeature = Boolean(
+          subscription?.plan?.features?.customThemes ||
+            subPlanCode === "PRO" ||
+            subPlanCode === "ENTERPRISE"
+        );
+        if (isMounted) {
+          setIsProOrHigher(workspaceIsPro || isFounder || isPrivRole || hasProFeature);
+        }
+      } catch {
+        if (isMounted && workspaceIsPro) {
+          setIsProOrHigher(true);
         }
       }
 
@@ -324,12 +429,32 @@ export default function StudioAppearancePage() {
 
           const activeThemeData = p.customTheme || p.theme;
           if (activeThemeData) {
+            const loadedPattern =
+              ((activeThemeData.bgPattern as BgPattern) || "MINIMAL");
+            const loadedCardStyle =
+              ((activeThemeData.cardStyle as CardSurfaceStyle) || "DEFAULT");
             setBgType(
               activeThemeData.bgType === "GRADIENT" || activeThemeData.bgType === "IMAGE"
                 ? activeThemeData.bgType
                 : "SOLID"
             );
             setBgValue(activeThemeData.bgValue || "#09090b");
+            setBgPattern(loadedPattern);
+            setBgScrimOpacity(
+              typeof activeThemeData.bgScrimOpacity === "number"
+                ? activeThemeData.bgScrimOpacity
+                : 62
+            );
+            setBgBlur(
+              typeof activeThemeData.bgBlur === "number" ? activeThemeData.bgBlur : 0
+            );
+            setCardStyle(loadedCardStyle);
+            setHeroArtwork(
+              (activeThemeData.heroArtwork as HeroArtworkId) || "none"
+            );
+            setAccentColor(
+              normalizeHex6(activeThemeData.accentColor || activeThemeData.btnColor)
+            );
             setBtnRadius(typeof activeThemeData.btnRadius === "number" ? activeThemeData.btnRadius : 9999);
             setBtnStyle((activeThemeData.btnStyle || "FILLED") as ButtonSurfaceStyle);
             setBtnColor(activeThemeData.btnColor || "#18181b");
@@ -368,6 +493,12 @@ export default function StudioAppearancePage() {
             }
             if (p.bgType) setBgType(p.bgType);
             if (p.bgValue) setBgValue(p.bgValue);
+            if (p.bgPattern) setBgPattern(p.bgPattern);
+            if (typeof p.bgScrimOpacity === "number") setBgScrimOpacity(p.bgScrimOpacity);
+            if (typeof p.bgBlur === "number") setBgBlur(p.bgBlur);
+            if (p.cardStyle) setCardStyle(p.cardStyle);
+            if (p.heroArtwork) setHeroArtwork(p.heroArtwork);
+            if (p.accentColor) setAccentColor(normalizeHex6(p.accentColor));
             if (typeof p.btnRadius === "number") setBtnRadius(p.btnRadius);
             if (p.btnStyle) setBtnStyle(p.btnStyle);
             if (p.btnColor) setBtnColor(p.btnColor);
@@ -401,10 +532,20 @@ export default function StudioAppearancePage() {
   }, [router]);
 
   const handleSelectPreset = (preset: ThemePreset) => {
+    const nextPattern = preset.bgPattern ?? "MINIMAL";
+    const nextCardStyle = preset.cardStyle ?? "DEFAULT";
+    const nextAccent = normalizeHex6(preset.accentColor || preset.btnColor);
     setSelectedThemeId(preset.id);
     setIsCustomMode(false);
     setBgType(preset.bgType);
     setBgValue(preset.bgValue);
+    setBgPattern(nextPattern);
+    setCardStyle(nextCardStyle);
+    setAccentColor(nextAccent);
+    setHeroArtwork("none");
+    if (preset.bgType !== "IMAGE") {
+      setBgBlur(0);
+    }
     setBtnRadius(preset.btnRadius);
     setBtnStyle(preset.btnStyle);
     setBtnColor(preset.btnColor);
@@ -421,6 +562,12 @@ export default function StudioAppearancePage() {
             isCustomMode: false,
             bgType: preset.bgType,
             bgValue: preset.bgValue,
+            bgPattern: nextPattern,
+            bgScrimOpacity,
+            bgBlur: preset.bgType === "IMAGE" ? bgBlur : 0,
+            cardStyle: nextCardStyle,
+            heroArtwork: "none",
+            accentColor: nextAccent,
             btnRadius: preset.btnRadius,
             btnStyle: preset.btnStyle,
             btnColor: preset.btnColor,
@@ -456,10 +603,17 @@ export default function StudioAppearancePage() {
     setSaveError(null);
     const cleanUser = username.replace(/^@/, "").toLowerCase().trim();
 
+    const safeAccent = normalizeHex6(accentColor);
     const appearanceData = {
       selectedThemeId: isCustomMode ? "custom" : selectedThemeId,
       bgType,
       bgValue,
+      bgPattern,
+      bgScrimOpacity,
+      bgBlur,
+      cardStyle,
+      heroArtwork,
+      accentColor: safeAccent,
       btnRadius,
       btnStyle,
       btnColor,
@@ -512,6 +666,12 @@ export default function StudioAppearancePage() {
       await apiSaveCustomTheme(activeProfileId, {
         bgType,
         bgValue,
+        bgPattern,
+        bgScrimOpacity,
+        bgBlur,
+        cardStyle,
+        heroArtwork: heroArtwork === "none" ? null : heroArtwork,
+        accentColor: safeAccent,
         btnStyle,
         btnColor,
         btnTextColor,
@@ -625,8 +785,32 @@ export default function StudioAppearancePage() {
           </div>
         )}
 
+        {/* COMPACT SECTION JUMP BAR */}
+        <nav
+          aria-label="Appearance sections"
+          className="sticky -top-3.5 sm:-top-8 lg:-top-10 z-20 -mx-1 px-1.5 py-2 bg-[#09090b]/85 backdrop-blur-md border-b border-white/5 flex items-center gap-1.5 overflow-x-auto custom-scrollbar"
+        >
+          {SECTION_JUMPS.map((jump) => (
+            <button
+              key={jump.id}
+              type="button"
+              onClick={() =>
+                document
+                  .getElementById(jump.id)
+                  ?.scrollIntoView({ behavior: "smooth", block: "start" })
+              }
+              className="px-3 py-1 rounded-full text-xs font-medium bg-zinc-900 border border-white/10 text-zinc-300 hover:text-white hover:border-white/25 transition-all cursor-pointer shrink-0"
+            >
+              {jump.label}
+            </button>
+          ))}
+        </nav>
+
         {/* SECTION 1: PROFILE IDENTITY */}
-        <section className="space-y-4 bg-zinc-900/60 rounded-2xl p-6 border border-white/5 select-none">
+        <section
+          id="section-profile"
+          className="space-y-4 bg-zinc-900/60 rounded-2xl p-6 border border-white/5 select-none scroll-mt-24"
+        >
           <div className="flex items-center justify-between border-b border-white/5 pb-3.5">
             <div className="flex items-center space-x-2">
               <User className="w-4 h-4 text-white" />
@@ -814,7 +998,10 @@ export default function StudioAppearancePage() {
         </section>
 
         {/* SECTION 2: CURATED THEMES */}
-        <section className="space-y-4 bg-zinc-900/60 rounded-2xl p-6 border border-white/5 select-none">
+        <section
+          id="section-themes"
+          className="space-y-4 bg-zinc-900/60 rounded-2xl p-6 border border-white/5 select-none scroll-mt-24"
+        >
           <div className="flex items-center justify-between border-b border-white/5 pb-3.5">
             <div className="flex items-center space-x-2">
               <Palette className="w-4 h-4 text-white" />
@@ -1018,6 +1205,224 @@ export default function StudioAppearancePage() {
           )}
         </section>
 
+        {/* SECTION 2.5: ATMOSPHERE, SUBSTRATES & HERO ARTWORK */}
+        <section
+          id="section-atmosphere"
+          className="space-y-6 bg-zinc-900/60 rounded-2xl p-6 border border-white/5 select-none scroll-mt-24"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/5 pb-3.5">
+            <div className="flex items-center space-x-2">
+              <Layers className="w-4 h-4 text-white" />
+              <h2 className="text-base font-semibold text-white tracking-tight">
+                Atmosphere, Substrates &amp; Hero Artwork
+              </h2>
+            </div>
+            <span className="text-[11px] font-mono uppercase text-zinc-400">
+              {isProOrHigher ? "PRO STUDIO UNLOCKED" : "SUBSTRATES & SVG BANNER"}
+            </span>
+          </div>
+
+          {/* Procedural Substrates */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-mono uppercase text-zinc-400">
+                Procedural Background Substrate
+              </label>
+              <span className="text-[10px] font-mono text-zinc-500">
+                Zero external assets · Pure CSS
+              </span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+              {SUBSTRATE_PATTERNS.map((pat) => {
+                const isSelected = bgPattern === pat.id;
+                const swatchLayers = getSubstrateBackgroundLayers({
+                  bgType,
+                  bgValue,
+                  bgPattern: pat.id,
+                  accentColor,
+                  btnColor,
+                });
+                return (
+                  <button
+                    key={pat.id}
+                    type="button"
+                    onClick={() => setBgPattern(pat.id)}
+                    className={`tactile-card relative overflow-hidden rounded-xl p-2.5 text-left transition-all cursor-pointer border flex flex-col justify-between h-24 ${
+                      isSelected
+                        ? "border-white ring-2 ring-white/40"
+                        : "border-white/10 hover:border-zinc-500"
+                    }`}
+                    style={swatchLayers.containerStyle}
+                  >
+                    {swatchLayers.patternStyle && (
+                      <div
+                        aria-hidden="true"
+                        className="absolute inset-0 pointer-events-none"
+                        style={swatchLayers.patternStyle}
+                      />
+                    )}
+                    <div className="relative z-10 flex items-center justify-between">
+                      {pat.isPro && !isProOrHigher ? (
+                        <span className="px-1.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/30 text-amber-300 text-[9px] font-mono uppercase font-bold">
+                          PRO
+                        </span>
+                      ) : (
+                        <span />
+                      )}
+                      {isSelected && (
+                        <span className="w-4 h-4 rounded-full bg-white text-zinc-950 flex items-center justify-center">
+                          <Check className="w-2.5 h-2.5 stroke-3" />
+                        </span>
+                      )}
+                    </div>
+                    <div className="relative z-10 bg-black/55 backdrop-blur-xs rounded-lg px-2 py-1 border border-white/10">
+                      <p className="text-[11px] font-semibold text-white truncate">
+                        {pat.label}
+                      </p>
+                      <p className="text-[9px] text-zinc-400 truncate">
+                        {pat.description}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Substrate Accent Color + Optional Wallpaper Controls */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1 border-t border-white/5">
+            <div className="space-y-2 pt-2">
+              <label className="text-xs font-mono uppercase text-zinc-400">
+                Substrate &amp; Artwork Accent
+              </label>
+              <div className="flex items-center space-x-2">
+                <div className="flex items-center space-x-1.5 flex-wrap gap-y-1.5">
+                  {ACCENT_SWATCHES.map((swatch) => (
+                    <button
+                      key={swatch}
+                      type="button"
+                      onClick={() => setAccentColor(swatch)}
+                      className={`w-6 h-6 rounded-full border transition-transform cursor-pointer ${
+                        accentColor.toLowerCase() === swatch.toLowerCase()
+                          ? "ring-2 ring-white scale-110 border-black"
+                          : "border-white/15 hover:scale-105"
+                      }`}
+                      style={{ backgroundColor: swatch }}
+                      title={swatch}
+                    />
+                  ))}
+                </div>
+                <input
+                  type="color"
+                  value={normalizeHex6(accentColor)}
+                  onChange={(e) => setAccentColor(e.target.value)}
+                  className="w-7 h-7 rounded-lg bg-transparent cursor-pointer border border-white/10"
+                  title="Custom Accent Color"
+                />
+                <span className="text-[11px] font-mono text-zinc-400">
+                  {normalizeHex6(accentColor)}
+                </span>
+              </div>
+            </div>
+
+            {bgType === "IMAGE" && (
+              <div className="space-y-3 pt-2">
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-xs font-mono">
+                    <span className="uppercase text-zinc-400">Wallpaper Scrim</span>
+                    <span className="text-white">{bgScrimOpacity}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={95}
+                    value={bgScrimOpacity}
+                    onChange={(e) => setBgScrimOpacity(Number(e.target.value))}
+                    className="w-full accent-white cursor-pointer"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-xs font-mono">
+                    <span className="uppercase text-zinc-400">Backdrop Blur</span>
+                    <span className="text-white">{bgBlur}px</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={24}
+                    value={bgBlur}
+                    onChange={(e) => setBgBlur(Number(e.target.value))}
+                    className="w-full accent-white cursor-pointer"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Reactive SVG Hero Artwork */}
+          <div className="space-y-2.5 pt-2 border-t border-white/5">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-mono uppercase text-zinc-400 flex items-center gap-1.5">
+                <ImageIcon className="w-3.5 h-3.5 text-zinc-400" />
+                <span>Reactive Header Vector Banner</span>
+              </label>
+              <span className="text-[10px] font-mono text-zinc-500">
+                Adapts live to theme accent &amp; surface
+              </span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+              {HERO_ARTWORK_OPTIONS.map((opt) => {
+                const isSelected = heroArtwork === opt.id;
+                const isLightSurface =
+                  bgType !== "IMAGE" && isLightColor(bgValue);
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setHeroArtwork(opt.id)}
+                    className={`tactile-card rounded-xl p-2.5 border text-left transition-all cursor-pointer flex flex-col gap-2 ${
+                      isSelected
+                        ? "bg-zinc-800/90 border-white ring-2 ring-white/40"
+                        : "bg-zinc-950/60 border-white/10 hover:border-zinc-500"
+                    }`}
+                  >
+                    {opt.id === "none" ? (
+                      <div className="w-full h-11 rounded-lg border border-dashed border-white/15 bg-zinc-900/70 flex items-center justify-center text-[10px] font-mono text-zinc-500">
+                        Clean Avatar Only
+                      </div>
+                    ) : (
+                      <HeroArtworkBanner
+                        compact
+                        uid={`thumb-${opt.id}`}
+                        artworkId={opt.id}
+                        accentColor={accentColor}
+                        secondaryColor={textColor}
+                        isLight={isLightSurface}
+                        className="w-full h-11 rounded-lg border border-white/10"
+                      />
+                    )}
+                    <div className="flex items-center justify-between gap-1">
+                      <div className="min-w-0">
+                        <p className="text-xs font-medium text-white truncate">
+                          {opt.label}
+                        </p>
+                        <p className="text-[10px] text-zinc-500 truncate">
+                          {opt.category}
+                        </p>
+                      </div>
+                      {opt.id !== "none" && !isProOrHigher && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-300 text-[9px] font-mono uppercase font-bold shrink-0">
+                          PRO
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
         {/* SECTION 3: BUTTON GEOMETRY & STYLES */}
         <ButtonGeometrySelector
           btnRadius={btnRadius}
@@ -1025,19 +1430,25 @@ export default function StudioAppearancePage() {
           btnColor={btnColor}
           btnTextColor={btnTextColor}
           pageBgColor={bgValue}
+          cardStyle={cardStyle}
+          accentColor={accentColor}
+          isProOrHigher={isProOrHigher}
           onChangeRadius={setBtnRadius}
           onChangeStyle={setBtnStyle}
           onChangeColor={handleBtnColorChange}
           onChangeTextColor={setBtnTextColor}
+          onChangeCardStyle={setCardStyle}
         />
 
         {/* SECTION 4: TYPOGRAPHY & FONT FAMILY */}
-        <TypographySelector
-          fontFamily={fontFamily}
-          titleWeight={titleWeight}
-          onChangeFont={setFontFamily}
-          onChangeWeight={setTitleWeight}
-        />
+        <div id="section-typography" className="scroll-mt-24">
+          <TypographySelector
+            fontFamily={fontFamily}
+            titleWeight={titleWeight}
+            onChangeFont={setFontFamily}
+            onChangeWeight={setTitleWeight}
+          />
+        </div>
 
         {/* Tip Box */}
         <div className="tactile-card p-4 rounded-xl border border-white/5 bg-zinc-900/40 flex items-center space-x-3">
@@ -1059,6 +1470,12 @@ export default function StudioAppearancePage() {
         theme={{
           bgType,
           bgValue,
+          bgPattern,
+          bgScrimOpacity,
+          bgBlur,
+          cardStyle,
+          heroArtwork,
+          accentColor,
           btnRadius,
           btnStyle,
           btnColor,

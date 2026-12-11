@@ -321,7 +321,7 @@ export default function StudioLayout({ children }: StudioLayoutProps) {
         ))}
 
       {/* Top App Bar */}
-      <header className="w-full px-4 sm:px-8 h-16 flex items-center justify-between border-b border-white/5 bg-[#0e0e10]/90 backdrop-blur-md sticky top-0 z-40 shrink-0">
+      <header className="w-full px-3 sm:px-6 h-14 flex items-center justify-between border-b border-white/5 bg-[#0e0e10]/90 backdrop-blur-md sticky top-0 z-40 shrink-0">
         {/* Brand Anchor & Navigation Cluster */}
         <div className="flex items-center space-x-3 sm:space-x-6">
           <Link
@@ -461,7 +461,7 @@ export default function StudioLayout({ children }: StudioLayoutProps) {
           </div>
 
           {/* Desktop Semantic Navigation Tabs */}
-          <nav className="hidden md:flex items-center space-x-1 h-16" aria-label="Studio navigation">
+          <nav className="hidden md:flex items-center space-x-1 h-14" aria-label="Studio navigation">
             {NAV_TABS.map((tab) => {
               const isActive =
                 pathname === tab.href ||

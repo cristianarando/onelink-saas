@@ -29,6 +29,8 @@ interface LinkPillProps {
   btnColor?: string;
   btnTextColor?: string;
   btnRadius?: number;
+  cardStyle?: string;
+  accentColor?: string;
   isPasswordProtected?: boolean;
   isAgeRestricted?: boolean;
   pageBgColor?: string;
@@ -50,6 +52,8 @@ export function LinkPill({
   btnColor = "#27272a",
   btnTextColor = "#ffffff",
   btnRadius = 9999,
+  cardStyle = "DEFAULT",
+  accentColor,
   isPasswordProtected = false,
   isAgeRestricted = false,
   pageBgColor,
@@ -98,6 +102,8 @@ export function LinkPill({
     btnColor,
     btnTextColor,
     btnRadius,
+    cardStyle,
+    accentColor,
     textColor: pageTextColor,
   });
   const buttonSurface = getSurfaceButtonStyle({
@@ -106,6 +112,8 @@ export function LinkPill({
     btnColor,
     btnTextColor,
     btnRadius,
+    cardStyle,
+    accentColor,
     textColor: pageTextColor,
   });
   const isPageLight = surface.isPageLight;
@@ -601,7 +609,11 @@ export function LinkPill({
               className="w-9 h-9 rounded-full object-cover shrink-0"
             />
           ) : (
-            <div className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-current opacity-80 shrink-0">
+            <div
+              className={`w-8 h-8 rounded-full flex items-center justify-center text-current opacity-80 shrink-0 ${
+                isEffectiveBtnLight ? "bg-black/8" : "bg-white/10"
+              }`}
+            >
               {renderLinkIcon(thumbnailUrl, url, "w-4 h-4")}
             </div>
           )}

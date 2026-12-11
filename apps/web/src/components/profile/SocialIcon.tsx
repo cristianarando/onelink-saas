@@ -4,9 +4,10 @@ import { Globe, Mail, Music } from "lucide-react";
 interface SocialIconProps {
   platform: string;
   url: string;
+  isPageLight?: boolean;
 }
 
-export function SocialIcon({ platform, url }: SocialIconProps) {
+export function SocialIcon({ platform, url, isPageLight = false }: SocialIconProps) {
   const getIcon = () => {
     switch (platform.toUpperCase()) {
       case "GITHUB":
@@ -95,7 +96,11 @@ export function SocialIcon({ platform, url }: SocialIconProps) {
       target="_blank"
       rel="noopener noreferrer"
       aria-label={`${platform} Profile`}
-      className="w-10 h-10 rounded-full flex items-center justify-center border border-white/10 bg-white/5 text-zinc-300 hover:text-white hover:bg-white/10 hover:border-white/20 tactile-press transition-all duration-150 shadow-sm"
+      className={`w-10 h-10 rounded-full flex items-center justify-center border tactile-press transition-all duration-150 shadow-sm ${
+        isPageLight
+          ? "border-black/10 bg-black/5 text-zinc-700 hover:text-zinc-950 hover:bg-black/10 hover:border-black/20"
+          : "border-white/10 bg-white/5 text-zinc-300 hover:text-white hover:bg-white/10 hover:border-white/20"
+      }`}
     >
       {getIcon()}
     </a>

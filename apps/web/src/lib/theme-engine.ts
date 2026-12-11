@@ -16,6 +16,12 @@ export {
 export interface SurfaceThemeInput {
   bgType?: string | null;
   bgValue?: string | null;
+  bgPattern?: string | null;
+  bgScrimOpacity?: number | null;
+  bgBlur?: number | null;
+  cardStyle?: string | null;
+  heroArtwork?: string | null;
+  accentColor?: string | null;
   btnStyle?: string | null;
   btnColor?: string | null;
   btnTextColor?: string | null;
@@ -26,6 +32,12 @@ export interface SurfaceThemeInput {
 
 export interface ResolvedSurfaceTheme {
   bgValue: string;
+  bgPattern: string;
+  bgScrimOpacity: number;
+  bgBlur: number;
+  cardStyle: string;
+  heroArtwork: string;
+  accentColor: string;
   isImage: boolean;
   isGradient: boolean;
   isPageLight: boolean;
@@ -41,7 +53,45 @@ export interface ResolvedSurfaceTheme {
 export interface SurfaceButtonStyleResult {
   style: CSSProperties;
   effectiveTextColor: string;
+  effectiveSurfaceColor: string;
   isEffectiveBtnLight: boolean;
+}
+
+export interface SubstrateBackgroundLayers {
+  containerStyle: CSSProperties;
+  wallpaperStyle: CSSProperties | null;
+  scrimStyle: CSSProperties | null;
+  patternStyle: CSSProperties | null;
+}
+
+/**
+ * Validates that a custom wallpaper URL uses a safe credential-free http(s) URL
+ * with no CSS injection characters.
+ */
+export function isSafeWallpaperUrl(url?: string | null): boolean {
+  if (!url) return false;
+  const raw = url.trim();
+  const lower = raw.toLowerCase();
+  if (
+    !raw ||
+    /[;{}]/.test(raw) ||
+    lower.includes("javascript:") ||
+    lower.includes("data:") ||
+    lower.includes("@import") ||
+    lower.includes("expression(")
+  ) {
+    return false;
+  }
+  try {
+    const parsed = new URL(raw);
+    return (
+      (parsed.protocol === "https:" || parsed.protocol === "http:") &&
+      !parsed.username &&
+      !parsed.password
+    );
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -115,13 +165,35 @@ export function resolveSurfaceTheme(
 
   const textColor = theme?.textColor?.trim() || "#fafafa";
   const fontFamily = resolveThemeFontFamily(theme?.fontFamily);
+  const bgPattern = (theme?.bgPattern || "MINIMAL").toUpperCase();
+  const bgScrimOpacity =
+    typeof theme?.bgScrimOpacity === "number"
+      ? Math.min(95, Math.max(0, Math.round(theme.bgScrimOpacity)))
+      : 62;
+  const bgBlur =
+    typeof theme?.bgBlur === "number"
+      ? Math.min(24, Math.max(0, Math.round(theme.bgBlur)))
+      : 0;
+  const cardStyle = (theme?.cardStyle || "DEFAULT").toUpperCase();
+  const heroArtwork = theme?.heroArtwork?.trim() || "none";
+  const rawBtnHex = !btnColor.toLowerCase().startsWith("rgba") ? btnColor : null;
+  const accentColor = theme?.accentColor?.trim() || rawBtnHex || "#10b981";
+
   const isEffectiveBtnLight =
-    btnStyle === "OUTLINE" || btnStyle === "GLASS"
+    cardStyle === "MINIMAL" || cardStyle === "GLASS"
       ? isPageLight
-      : isLightColor(btnColor);
+      : btnStyle === "OUTLINE" || btnStyle === "GLASS"
+        ? isPageLight
+        : isLightColor(btnColor);
 
   return {
     bgValue,
+    bgPattern,
+    bgScrimOpacity,
+    bgBlur,
+    cardStyle,
+    heroArtwork,
+    accentColor,
     isImage,
     isGradient,
     isPageLight,
@@ -136,8 +208,107 @@ export function resolveSurfaceTheme(
 }
 
 /**
+ * Generates pure CSS base container, blurred wallpaper, scrim, and procedural pattern layers.
+ */
+export function getSubstrateBackgroundLayers(
+  theme?: SurfaceThemeInput | null
+): SubstrateBackgroundLayers {
+  const resolved = resolveSurfaceTheme(theme);
+  const {
+    bgValue,
+    bgPattern,
+    bgScrimOpacity,
+    bgBlur,
+    accentColor,
+    btnColor,
+    isImage,
+    isGradient,
+    isPageLight,
+  } = resolved;
+
+  const containerStyle: CSSProperties = isImage
+    ? { backgroundColor: "#09090b" }
+    : isGradient
+      ? { backgroundImage: bgValue, backgroundColor: "#09090b" }
+      : { backgroundColor: bgValue };
+
+  let wallpaperStyle: CSSProperties | null = null;
+  let scrimStyle: CSSProperties | null = null;
+
+  if (isImage && isSafeWallpaperUrl(bgValue)) {
+    const escapedUrl = bgValue.replace(/"/g, "%22").replace(/\)/g, "%29");
+    wallpaperStyle = {
+      backgroundImage: `url("${escapedUrl}")`,
+      backgroundSize: "cover",
+      backgroundPosition: "center",
+      ...(bgBlur > 0
+        ? {
+            filter: `blur(${bgBlur}px)`,
+            transform: "scale(1.06)",
+          }
+        : {}),
+    };
+
+    const scrimAlpha = bgScrimOpacity / 100;
+    const topAlpha = Math.max(0, scrimAlpha - 0.12).toFixed(3);
+    const bottomAlpha = Math.min(0.95, scrimAlpha + 0.14).toFixed(3);
+    scrimStyle = {
+      backgroundImage: `linear-gradient(180deg, rgba(9, 9, 11, ${topAlpha}) 0%, rgba(9, 9, 11, ${bottomAlpha}) 100%)`,
+    };
+  }
+
+  const patternAccent = accentColor || btnColor || "#10b981";
+  let patternStyle: CSSProperties | null = null;
+
+  if (bgPattern === "AURORA") {
+    const primaryGlow =
+      hexToRgba(patternAccent, isPageLight ? 0.18 : 0.24) ||
+      "rgba(16, 185, 129, 0.22)";
+    const secondaryGlow =
+      hexToRgba(patternAccent, isPageLight ? 0.11 : 0.14) ||
+      "rgba(56, 189, 248, 0.14)";
+    patternStyle = {
+      backgroundImage: `radial-gradient(ellipse 65% 45% at 15% 12%, ${primaryGlow} 0%, transparent 70%), radial-gradient(ellipse 60% 45% at 88% 85%, ${secondaryGlow} 0%, transparent 70%)`,
+    };
+  } else if (bgPattern === "GRID") {
+    const gridInk =
+      hexToRgba(patternAccent, isPageLight ? 0.12 : 0.13) ||
+      (isPageLight ? "rgba(15, 23, 42, 0.1)" : "rgba(255, 255, 255, 0.08)");
+    patternStyle = {
+      backgroundImage: `linear-gradient(to right, ${gridInk} 1px, transparent 1px), linear-gradient(to bottom, ${gridInk} 1px, transparent 1px)`,
+      backgroundSize: "28px 28px",
+    };
+  } else if (bgPattern === "DOTS") {
+    const dotInk =
+      hexToRgba(patternAccent, isPageLight ? 0.24 : 0.22) ||
+      (isPageLight ? "rgba(15, 23, 42, 0.2)" : "rgba(255, 255, 255, 0.18)");
+    patternStyle = {
+      backgroundImage: `radial-gradient(${dotInk} 1.25px, transparent 1.25px)`,
+      backgroundSize: "20px 20px",
+    };
+  } else if (bgPattern === "CONTOUR") {
+    const ringInk =
+      hexToRgba(patternAccent, isPageLight ? 0.14 : 0.16) ||
+      (isPageLight ? "rgba(15, 23, 42, 0.12)" : "rgba(16, 185, 129, 0.14)");
+    const faintRingInk =
+      hexToRgba(patternAccent, isPageLight ? 0.07 : 0.08) ||
+      "rgba(16, 185, 129, 0.07)";
+    patternStyle = {
+      backgroundImage: `repeating-radial-gradient(circle at 18% 22%, transparent 0, transparent 22px, ${ringInk} 23px, transparent 24px), repeating-radial-gradient(circle at 84% 78%, transparent 0, transparent 28px, ${faintRingInk} 29px, transparent 30px)`,
+    };
+  }
+
+  return {
+    containerStyle,
+    wallpaperStyle,
+    scrimStyle,
+    patternStyle,
+  };
+}
+
+/**
  * Computes consistent button surface styles and legible foreground text across
- * FILLED, ROUNDED, OUTLINE, GLASS, and SHADOW variants.
+ * cardStyle overrides and FILLED, ROUNDED, OUTLINE, GLASS, and SHADOW variants.
  */
 export function getSurfaceButtonStyle(
   theme?: SurfaceThemeInput | null
@@ -145,15 +316,133 @@ export function getSurfaceButtonStyle(
   const resolved = resolveSurfaceTheme(theme);
   const {
     bgValue,
+    cardStyle,
+    accentColor,
     isPageLight,
     btnStyle,
     btnColor,
     btnTextColor,
     btnRadius,
+    textColor,
     isEffectiveBtnLight,
   } = resolved;
 
   const baseRadius = `${btnRadius}px`;
+
+  if (cardStyle === "GLASS") {
+    const glassBg =
+      (btnColor.toLowerCase().startsWith("rgba") ? btnColor : null) ||
+      hexToRgba(accentColor || btnColor, isPageLight ? 0.14 : 0.16) ||
+      (isPageLight ? "rgba(255, 255, 255, 0.65)" : "rgba(255, 255, 255, 0.14)");
+    const effectiveTextColor =
+      getContrastRatio(btnTextColor, glassBg, bgValue) >= 3
+        ? btnTextColor
+        : getContrastRatio(textColor, glassBg, bgValue) >= 3
+          ? textColor
+          : suggestAccessibleTextColor(bgValue);
+
+    return {
+      effectiveTextColor,
+      effectiveSurfaceColor: glassBg,
+      isEffectiveBtnLight: isPageLight,
+      style: {
+        backgroundColor: glassBg,
+        color: effectiveTextColor,
+        borderRadius: baseRadius,
+        border: isPageLight
+          ? "1px solid rgba(15, 23, 42, 0.14)"
+          : "1px solid rgba(255, 255, 255, 0.24)",
+        backdropFilter: "blur(14px)",
+        WebkitBackdropFilter: "blur(14px)",
+        boxShadow: isPageLight
+          ? "0 8px 24px rgba(15, 23, 42, 0.08)"
+          : "0 8px 24px rgba(0, 0, 0, 0.22)",
+      },
+    };
+  }
+
+  if (cardStyle === "BORDERED") {
+    const elevatedSurface = isPageLight
+      ? "rgba(255, 255, 255, 0.92)"
+      : btnStyle === "OUTLINE"
+        ? "rgba(24, 24, 27, 0.72)"
+        : hexToRgba(btnColor, 0.88) || "rgba(24, 24, 27, 0.88)";
+    const borderTint =
+      hexToRgba(accentColor || btnColor, 0.55) ||
+      (isPageLight ? "rgba(15, 23, 42, 0.25)" : "rgba(255, 255, 255, 0.28)");
+    const effectiveTextColor =
+      getContrastRatio(btnTextColor, elevatedSurface, bgValue) >= 4.5
+        ? btnTextColor
+        : suggestAccessibleTextColor(elevatedSurface, bgValue);
+
+    return {
+      effectiveTextColor,
+      effectiveSurfaceColor: elevatedSurface,
+      isEffectiveBtnLight: isLightColor(elevatedSurface),
+      style: {
+        backgroundColor: elevatedSurface,
+        color: effectiveTextColor,
+        borderRadius: baseRadius,
+        border: `1.5px solid ${borderTint}`,
+        boxShadow: isPageLight
+          ? "0 2px 10px rgba(15, 23, 42, 0.06)"
+          : "0 4px 16px rgba(0, 0, 0, 0.22)",
+      },
+    };
+  }
+
+  if (cardStyle === "MINIMAL") {
+    const minimalBg = isPageLight
+      ? "rgba(15, 23, 42, 0.04)"
+      : "rgba(255, 255, 255, 0.05)";
+    const minimalBorder = isPageLight
+      ? "1px solid rgba(15, 23, 42, 0.1)"
+      : "1px solid rgba(255, 255, 255, 0.12)";
+    const effectiveTextColor =
+      getContrastRatio(btnTextColor, minimalBg, bgValue) >= 4.5
+        ? btnTextColor
+        : getContrastRatio(textColor, minimalBg, bgValue) >= 4.5
+          ? textColor
+          : suggestAccessibleTextColor(minimalBg, bgValue);
+
+    return {
+      effectiveTextColor,
+      effectiveSurfaceColor: minimalBg,
+      isEffectiveBtnLight: isPageLight,
+      style: {
+        backgroundColor: minimalBg,
+        color: effectiveTextColor,
+        borderRadius: baseRadius,
+        border: minimalBorder,
+      },
+    };
+  }
+
+  if (cardStyle === "NEO_BRUTALIST") {
+    const neoSurface = btnColor.toLowerCase().startsWith("rgba")
+      ? isPageLight
+        ? "#ffffff"
+        : "#18181b"
+      : btnColor;
+    const hardInk = isPageLight ? "#09090b" : accentColor || "#fafafa";
+    const effectiveTextColor =
+      getContrastRatio(btnTextColor, neoSurface, bgValue) >= 3
+        ? btnTextColor
+        : suggestAccessibleTextColor(neoSurface, bgValue);
+
+    return {
+      effectiveTextColor,
+      effectiveSurfaceColor: neoSurface,
+      isEffectiveBtnLight: isLightColor(neoSurface),
+      style: {
+        backgroundColor: neoSurface,
+        color: effectiveTextColor,
+        borderRadius: baseRadius,
+        border: `2px solid ${hardInk}`,
+        boxShadow: `4px 4px 0px ${hardInk}`,
+      },
+    };
+  }
 
   if (btnStyle === "OUTLINE") {
     const effectiveTextColor =
@@ -165,6 +454,7 @@ export function getSurfaceButtonStyle(
 
     return {
       effectiveTextColor,
+      effectiveSurfaceColor: bgValue,
       isEffectiveBtnLight,
       style: {
         backgroundColor: "transparent",
@@ -189,6 +479,7 @@ export function getSurfaceButtonStyle(
 
     return {
       effectiveTextColor: btnTextColor,
+      effectiveSurfaceColor: glassBg,
       isEffectiveBtnLight,
       style: {
         backgroundColor: glassBg,
@@ -208,6 +499,7 @@ export function getSurfaceButtonStyle(
     const hardInk = isPageLight ? "#09090b" : "rgba(255, 255, 255, 0.85)";
     return {
       effectiveTextColor: btnTextColor,
+      effectiveSurfaceColor: btnColor,
       isEffectiveBtnLight,
       style: {
         backgroundColor: btnColor,
@@ -221,6 +513,7 @@ export function getSurfaceButtonStyle(
 
   return {
     effectiveTextColor: btnTextColor,
+    effectiveSurfaceColor: btnColor,
     isEffectiveBtnLight,
     style: {
       backgroundColor: btnColor,

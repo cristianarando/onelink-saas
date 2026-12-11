@@ -20,9 +20,11 @@ import {
 import { StudioLinkItem } from "./LinkCard";
 import { renderLinkIcon } from "./IconHelper";
 import { SocialIcon } from "@/components/profile/SocialIcon";
+import { HeroArtworkBanner } from "@/components/profile/HeroArtworkBanner";
 import { EmbedBlock } from "@/components/profile/EmbedBlock";
 import { formatExpirationCountdown } from "@/lib/embed-parser";
 import {
+  getSubstrateBackgroundLayers,
   getSurfaceButtonStyle,
   resolveSurfaceTheme,
 } from "@/lib/theme-engine";
@@ -31,6 +33,12 @@ import { QrCodeModal } from "./QrCodeModal";
 export interface PhonePreviewTheme {
   bgType?: "SOLID" | "GRADIENT" | "IMAGE" | string;
   bgValue?: string;
+  bgPattern?: string | null;
+  bgScrimOpacity?: number | null;
+  bgBlur?: number | null;
+  cardStyle?: string | null;
+  heroArtwork?: string | null;
+  accentColor?: string | null;
   btnStyle?: "FILLED" | "OUTLINE" | "SHADOW" | "ROUNDED" | "GLASS" | string;
   btnColor?: string;
   btnTextColor?: string;
@@ -117,6 +125,12 @@ export function PhonePreview({
   const surface = resolveSurfaceTheme({
     bgType: theme?.bgType,
     bgValue: theme?.bgValue || "#0e0e10",
+    bgPattern: theme?.bgPattern,
+    bgScrimOpacity: theme?.bgScrimOpacity,
+    bgBlur: theme?.bgBlur,
+    cardStyle: theme?.cardStyle,
+    heroArtwork: theme?.heroArtwork,
+    accentColor: theme?.accentColor,
     btnStyle: theme?.btnStyle || "ROUNDED",
     btnColor: theme?.btnColor || "#18181b",
     btnTextColor: theme?.btnTextColor || "#fafafa",
@@ -127,6 +141,12 @@ export function PhonePreview({
   const buttonSurface = getSurfaceButtonStyle({
     bgType: theme?.bgType,
     bgValue: theme?.bgValue || "#0e0e10",
+    bgPattern: theme?.bgPattern,
+    bgScrimOpacity: theme?.bgScrimOpacity,
+    bgBlur: theme?.bgBlur,
+    cardStyle: theme?.cardStyle,
+    heroArtwork: theme?.heroArtwork,
+    accentColor: theme?.accentColor,
     btnStyle: theme?.btnStyle || "ROUNDED",
     btnColor: theme?.btnColor || "#18181b",
     btnTextColor: theme?.btnTextColor || "#fafafa",
@@ -135,16 +155,16 @@ export function PhonePreview({
     fontFamily: theme?.fontFamily,
   });
 
-  const screenBgStyle: React.CSSProperties = surface.isImage
-    ? {
-        backgroundImage: `linear-gradient(180deg, rgba(9,9,11,0.52) 0%, rgba(9,9,11,0.78) 100%), url("${surface.bgValue.replace(/"/g, "%22")}")`,
-        backgroundSize: "cover",
-        backgroundPosition: "center",
-        backgroundColor: "#09090b",
-      }
-    : surface.isGradient
-      ? { backgroundImage: surface.bgValue, backgroundColor: "#09090b" }
-      : { backgroundColor: surface.bgValue };
+  const bgLayers = getSubstrateBackgroundLayers({
+    bgType: theme?.bgType,
+    bgValue: surface.bgValue,
+    bgPattern: surface.bgPattern,
+    bgScrimOpacity: surface.bgScrimOpacity,
+    bgBlur: surface.bgBlur,
+    accentColor: surface.accentColor,
+    btnColor: surface.btnColor,
+  });
+  const screenBgStyle = bgLayers.containerStyle;
   const previewTextColor = surface.textColor;
   const previewFont = surface.fontFamily;
 
@@ -156,12 +176,50 @@ export function PhonePreview({
       ? avatarUrl.trim()
       : "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80";
 
+  const renderBackdropLayers = () => {
+    if (!bgLayers.wallpaperStyle && !bgLayers.scrimStyle && !bgLayers.patternStyle) {
+      return null;
+    }
+    return (
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 pointer-events-none overflow-hidden z-0"
+      >
+        {bgLayers.wallpaperStyle && (
+          <div className="absolute inset-0" style={bgLayers.wallpaperStyle} />
+        )}
+        {bgLayers.scrimStyle && (
+          <div className="absolute inset-0" style={bgLayers.scrimStyle} />
+        )}
+        {bgLayers.patternStyle && (
+          <div className="absolute inset-0" style={bgLayers.patternStyle} />
+        )}
+      </div>
+    );
+  };
+
   const renderProfileContent = () => (
     <>
       {/* Profile Header */}
       <div className="flex flex-col items-center text-center mt-2">
+        <HeroArtworkBanner
+          artworkId={surface.heroArtwork}
+          accentColor={surface.accentColor}
+          secondaryColor={previewTextColor}
+          isLight={isPageLight}
+          uid={`preview-${device}`}
+          compact
+          className={`w-full h-20 mb-3 rounded-xl border ${
+            isPageLight ? "border-black/10" : "border-white/10"
+          }`}
+        />
+
         {/* Avatar */}
-        <div className="w-20 h-20 rounded-full p-0.5 ring-2 ring-white/30 bg-zinc-900 overflow-hidden shadow-md">
+        <div
+          className={`w-20 h-20 rounded-full p-0.5 ring-2 overflow-hidden shadow-md ${
+            isPageLight ? "ring-black/15 bg-zinc-200" : "ring-white/30 bg-zinc-900"
+          }`}
+        >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={effectiveAvatar}
@@ -193,7 +251,12 @@ export function PhonePreview({
             {socialLinks
               .filter((s) => s.isActive !== false)
               .map((s) => (
-                <SocialIcon key={s.id} platform={s.platform} url={s.url} />
+                <SocialIcon
+                  key={s.id}
+                  platform={s.platform}
+                  url={s.url}
+                  isPageLight={isPageLight}
+                />
               ))}
           </div>
         )}
@@ -202,7 +265,13 @@ export function PhonePreview({
       {/* Links Render Stack */}
       <div className="flex flex-col space-y-2.5 mt-6 w-full pb-6">
         {activeItems.length === 0 ? (
-          <div className="py-8 text-center px-4 rounded-xl border border-dashed border-zinc-800 text-xs text-zinc-500">
+          <div
+            className={`py-8 text-center px-4 rounded-xl border border-dashed text-xs ${
+              isPageLight
+                ? "border-zinc-300 text-zinc-600"
+                : "border-zinc-800 text-zinc-500"
+            }`}
+          >
             No active links published yet. Toggle a link on the left to preview it here!
           </div>
         ) : (
@@ -545,9 +614,12 @@ export function PhonePreview({
               {/* Browser Screen Viewport */}
               <div
                 style={{ ...screenBgStyle, fontFamily: previewFont }}
-                className="w-full h-64 sm:h-80 lg:h-100 overflow-y-auto overflow-x-hidden flex flex-col relative px-4 sm:px-8 py-4 sm:py-6 transition-colors custom-scrollbar"
+                className="w-full h-64 sm:h-80 lg:h-100 overflow-hidden flex flex-col relative transition-colors"
               >
-                {renderProfileContent()}
+                {renderBackdropLayers()}
+                <div className="relative z-10 w-full h-full overflow-y-auto overflow-x-hidden flex flex-col px-4 sm:px-8 py-4 sm:py-6 custom-scrollbar">
+                  {renderProfileContent()}
+                </div>
               </div>
             </div>
           </div>
@@ -577,26 +649,43 @@ export function PhonePreview({
           {/* Dynamic Island Interior Screen */}
           <div
             style={{ ...screenBgStyle, fontFamily: previewFont }}
-            className="w-full h-full overflow-y-auto overflow-x-hidden flex flex-col relative px-3.5 sm:px-5 py-3 sm:py-4 border border-white/5 rounded-[28px] sm:rounded-[40px] transition-colors custom-scrollbar"
+            className="w-full h-full overflow-hidden flex flex-col relative border border-white/5 rounded-[28px] sm:rounded-[40px] transition-colors"
           >
-            {/* Status Bar */}
-            <div className="w-full flex items-center justify-between text-[11px] font-mono text-zinc-400 px-2 pt-1 mb-4 select-none">
-              <span className="font-semibold text-zinc-300">9:41</span>
+            {renderBackdropLayers()}
+            <div className="relative z-10 w-full h-full overflow-y-auto overflow-x-hidden flex flex-col px-3.5 sm:px-5 py-3 sm:py-4 custom-scrollbar">
+              {/* Status Bar */}
+              <div
+                className={`w-full flex items-center justify-between text-[11px] font-mono px-2 pt-1 mb-4 select-none ${
+                  isPageLight ? "text-zinc-700" : "text-zinc-400"
+                }`}
+              >
+                <span
+                  className={`font-semibold ${
+                    isPageLight ? "text-zinc-900" : "text-zinc-300"
+                  }`}
+                >
+                  9:41
+                </span>
 
-              {/* Dynamic Island Pill with aura */}
-              <div className="dynamic-island-aura w-24 h-5 rounded-full bg-black border border-white/10 flex items-center justify-between px-2 cursor-pointer hover:scale-105 transition-transform">
-                <div className="w-2.5 h-2.5 rounded-full bg-zinc-900 ring-1 ring-white/10" />
-                <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                {/* Dynamic Island Pill with aura */}
+                <div className="dynamic-island-aura w-24 h-5 rounded-full bg-black border border-white/10 flex items-center justify-between px-2 cursor-pointer hover:scale-105 transition-transform">
+                  <div className="w-2.5 h-2.5 rounded-full bg-zinc-900 ring-1 ring-white/10" />
+                  <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                </div>
+
+                <div
+                  className={`flex items-center space-x-1.5 ${
+                    isPageLight ? "text-zinc-700" : "text-zinc-400"
+                  }`}
+                >
+                  <Signal className="w-3 h-3" />
+                  <Wifi className="w-3 h-3" />
+                  <BatteryCharging className="w-3.5 h-3.5" />
+                </div>
               </div>
 
-              <div className="flex items-center space-x-1.5 text-zinc-400">
-                <Signal className="w-3 h-3" />
-                <Wifi className="w-3 h-3" />
-                <BatteryCharging className="w-3.5 h-3.5" />
-              </div>
+              {renderProfileContent()}
             </div>
-
-            {renderProfileContent()}
           </div>
         </div>
       )}

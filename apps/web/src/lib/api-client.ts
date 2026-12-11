@@ -1,3 +1,4 @@
+import type { BgPattern, CardSurfaceStyle, HeroArtworkId } from "@repo/shared";
 import { getApiBaseUrl } from "./api-config";
 export { getApiBaseUrl };
 
@@ -179,6 +180,12 @@ export interface ApiThemeData {
   name?: string;
   bgType: "SOLID" | "GRADIENT" | "IMAGE";
   bgValue: string;
+  bgPattern?: BgPattern | string;
+  bgScrimOpacity?: number;
+  bgBlur?: number;
+  cardStyle?: CardSurfaceStyle | string;
+  heroArtwork?: HeroArtworkId | string | null;
+  accentColor?: string | null;
   btnStyle: "FILLED" | "OUTLINE" | "SHADOW" | "ROUNDED" | "GLASS";
   btnColor: string;
   btnTextColor: string;
@@ -381,6 +388,12 @@ export async function apiSaveCustomTheme(
   themeData: {
     bgType: "SOLID" | "GRADIENT" | "IMAGE";
     bgValue: string;
+    bgPattern?: BgPattern;
+    bgScrimOpacity?: number;
+    bgBlur?: number;
+    cardStyle?: CardSurfaceStyle;
+    heroArtwork?: HeroArtworkId | null;
+    accentColor?: string | null;
     btnStyle: "FILLED" | "OUTLINE" | "SHADOW" | "ROUNDED" | "GLASS";
     btnColor: string;
     btnTextColor: string;

@@ -1,12 +1,14 @@
 "use client";
 
 import React from "react";
-import { Check, Shapes, ShieldCheck, Wand2 } from "lucide-react";
+import { Check, Layers, Shapes, ShieldCheck, Wand2 } from "lucide-react";
+import type { CardSurfaceStyle } from "@repo/shared";
 import {
   getContrastRatio,
   getWcagBadge,
   suggestAccessibleTextColor,
 } from "@/lib/theme-contrast";
+import { getSurfaceButtonStyle } from "@/lib/theme-engine";
 
 export type ButtonSurfaceStyle = "FILLED" | "OUTLINE" | "SHADOW" | "ROUNDED" | "GLASS";
 
@@ -16,10 +18,14 @@ interface ButtonGeometrySelectorProps {
   btnColor: string;
   btnTextColor: string;
   pageBgColor?: string;
+  cardStyle?: CardSurfaceStyle;
+  accentColor?: string;
+  isProOrHigher?: boolean;
   onChangeRadius: (radius: number) => void;
   onChangeStyle: (style: ButtonSurfaceStyle) => void;
   onChangeColor: (color: string) => void;
   onChangeTextColor: (textColor: string) => void;
+  onChangeCardStyle?: (style: CardSurfaceStyle) => void;
 }
 
 const RADIUS_OPTIONS = [
@@ -35,6 +41,18 @@ const STYLE_OPTIONS = [
   { label: "Hard Shadow", style: "SHADOW" as const },
   { label: "Soft Pill", style: "ROUNDED" as const },
   { label: "Frosted Glass", style: "GLASS" as const },
+];
+
+const CARD_SURFACE_OPTIONS: Array<{
+  id: CardSurfaceStyle;
+  label: string;
+  isPro: boolean;
+}> = [
+  { id: "DEFAULT", label: "Theme Default", isPro: false },
+  { id: "GLASS", label: "Glass Frosted", isPro: true },
+  { id: "BORDERED", label: "Crisp Bordered", isPro: true },
+  { id: "MINIMAL", label: "Minimal Flat", isPro: true },
+  { id: "NEO_BRUTALIST", label: "Neo-Brutalist", isPro: true },
 ];
 
 const COLOR_PRESETS = [
@@ -54,39 +72,47 @@ export function ButtonGeometrySelector({
   btnColor,
   btnTextColor,
   pageBgColor = "#09090b",
+  cardStyle = "DEFAULT",
+  accentColor,
+  isProOrHigher = false,
   onChangeRadius,
   onChangeStyle,
   onChangeColor,
   onChangeTextColor,
+  onChangeCardStyle,
 }: ButtonGeometrySelectorProps) {
-  const effectiveSurface =
-    btnStyle === "OUTLINE"
-      ? pageBgColor
-      : btnStyle === "GLASS"
-        ? btnColor.startsWith("rgba")
-          ? btnColor
-          : "rgba(255, 255, 255, 0.14)"
-        : btnColor;
-  const effectiveFg = btnStyle === "OUTLINE" ? btnColor : btnTextColor;
-  const contrastRatio = getContrastRatio(effectiveFg, effectiveSurface, pageBgColor);
+  const buttonSurface = getSurfaceButtonStyle({
+    bgValue: pageBgColor,
+    btnStyle,
+    btnColor,
+    btnTextColor,
+    btnRadius,
+    cardStyle,
+    accentColor,
+  });
+  const contrastRatio = getContrastRatio(
+    buttonSurface.effectiveTextColor,
+    buttonSurface.effectiveSurfaceColor,
+    pageBgColor
+  );
   const wcag = getWcagBadge(contrastRatio);
 
   const handleAutoFixContrast = () => {
-    const targetSurface =
-      btnStyle === "OUTLINE"
-        ? pageBgColor
-        : btnStyle === "GLASS"
-          ? "rgba(255, 255, 255, 0.14)"
-          : btnColor;
-    const suggested = suggestAccessibleTextColor(targetSurface, pageBgColor);
-    if (btnStyle === "OUTLINE") {
+    const suggested = suggestAccessibleTextColor(
+      buttonSurface.effectiveSurfaceColor,
+      pageBgColor
+    );
+    if (btnStyle === "OUTLINE" && cardStyle === "DEFAULT") {
       onChangeColor(suggested);
     }
     onChangeTextColor(suggested);
   };
 
   return (
-    <section className="space-y-6 bg-zinc-900/60 rounded-2xl p-6 border border-white/5 select-none">
+    <section
+      id="section-buttons"
+      className="space-y-6 bg-zinc-900/60 rounded-2xl p-6 border border-white/5 select-none scroll-mt-24"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/5 pb-3.5">
         <div className="flex items-center space-x-2">
           <Shapes className="w-4 h-4 text-white" />
@@ -135,10 +161,10 @@ export function ButtonGeometrySelector({
               opt.radius === 9999
                 ? btnRadius >= 999
                 : opt.radius === 12
-                ? btnRadius >= 10 && btnRadius <= 16
-                : opt.radius === 8
-                ? btnRadius >= 6 && btnRadius <= 9
-                : btnRadius < 6;
+                  ? btnRadius >= 10 && btnRadius <= 16
+                  : opt.radius === 8
+                    ? btnRadius >= 6 && btnRadius <= 9
+                    : btnRadius < 6;
             return (
               <button
                 key={opt.label}
@@ -148,10 +174,10 @@ export function ButtonGeometrySelector({
                   opt.radius === 9999
                     ? "rounded-full"
                     : opt.radius === 12
-                    ? "rounded-xl"
-                    : opt.radius === 8
-                    ? "rounded-lg"
-                    : "rounded-none"
+                      ? "rounded-xl"
+                      : opt.radius === 8
+                        ? "rounded-lg"
+                        : "rounded-none"
                 } ${
                   isSelected
                     ? "bg-white text-zinc-950 font-semibold shadow-sm ring-1 ring-white"
@@ -192,6 +218,46 @@ export function ButtonGeometrySelector({
           })}
         </div>
       </div>
+
+      {/* Card Surface Override (Pro) */}
+      {onChangeCardStyle && (
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-mono uppercase text-zinc-400 flex items-center gap-1.5">
+              <Layers className="w-3.5 h-3.5 text-zinc-400" />
+              <span>Card Surface Override</span>
+            </label>
+            <span className="text-[10px] font-mono text-zinc-500">
+              {isProOrHigher ? "PRO UNLOCKED" : "DEFAULT FREE · PRO OVERRIDES"}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+            {CARD_SURFACE_OPTIONS.map((opt) => {
+              const isSelected = cardStyle === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => onChangeCardStyle(opt.id)}
+                  className={`py-2 px-2.5 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                    isSelected
+                      ? "bg-zinc-800 text-white border-2 border-white font-semibold shadow-sm"
+                      : "bg-zinc-900 border border-white/5 text-zinc-400 hover:text-white hover:bg-zinc-800"
+                  }`}
+                >
+                  {isSelected && <Check className="w-3 h-3 stroke-3 text-white shrink-0" />}
+                  <span className="truncate">{opt.label}</span>
+                  {opt.isPro && !isProOrHigher && (
+                    <span className="px-1.5 py-0.5 rounded bg-amber-400/15 border border-amber-400/30 text-amber-300 text-[8px] font-mono uppercase font-bold shrink-0">
+                      PRO
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Button Colors Palette */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
