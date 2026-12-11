@@ -29,12 +29,32 @@ export class UpdateProfileDto {
   vcardEnabled?: boolean;
 }
 
+import type { BgPattern, CardSurfaceStyle, HeroArtworkId } from '@repo/shared';
+
 export class UpdateCustomThemeDto {
   @ApiProperty({ enum: BgType, default: BgType.SOLID })
   bgType!: BgType;
 
   @ApiProperty({ example: '#09090b', description: 'Hex color or linear-gradient string' })
   bgValue!: string;
+
+  @ApiPropertyOptional({ example: 'MINIMAL', default: 'MINIMAL' })
+  bgPattern?: BgPattern;
+
+  @ApiPropertyOptional({ example: 62, default: 62 })
+  bgScrimOpacity?: number;
+
+  @ApiPropertyOptional({ example: 0, default: 0 })
+  bgBlur?: number;
+
+  @ApiPropertyOptional({ example: 'DEFAULT', default: 'DEFAULT' })
+  cardStyle?: CardSurfaceStyle;
+
+  @ApiPropertyOptional({ example: 'onelink-architecture', nullable: true })
+  heroArtwork?: HeroArtworkId | null;
+
+  @ApiPropertyOptional({ example: '#10b981', nullable: true })
+  accentColor?: string | null;
 
   @ApiProperty({ enum: BtnStyle, default: BtnStyle.FILLED })
   btnStyle!: BtnStyle;

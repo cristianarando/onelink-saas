@@ -120,10 +120,45 @@ export type BgType = z.infer<typeof BgTypeEnum>;
 export const BtnStyleEnum = z.enum(['FILLED', 'OUTLINE', 'SHADOW', 'ROUNDED', 'GLASS']);
 export type BtnStyle = z.infer<typeof BtnStyleEnum>;
 
+export const BgPatternEnum = z.enum(['MINIMAL', 'AURORA', 'GRID', 'DOTS', 'CONTOUR']);
+export type BgPattern = z.infer<typeof BgPatternEnum>;
+
+export const CardSurfaceStyleEnum = z.enum([
+  'DEFAULT',
+  'GLASS',
+  'BORDERED',
+  'MINIMAL',
+  'NEO_BRUTALIST',
+]);
+export type CardSurfaceStyle = z.infer<typeof CardSurfaceStyleEnum>;
+
+export const HeroArtworkEnum = z.enum([
+  'none',
+  'kerr-black-hole',
+  'onelink-architecture',
+  'insidelink-network',
+  'portfolio-constellation',
+  'fluenttube-waveform',
+  'abstract-orbital',
+  'abstract-nodes',
+  'abstract-grid',
+]);
+export type HeroArtworkId = z.infer<typeof HeroArtworkEnum>;
+
 export const UpdateCustomThemeSchema = z
   .object({
     bgType: BgTypeEnum.default('SOLID'),
     bgValue: z.string().min(1, 'Background value is required').max(1500),
+    bgPattern: BgPatternEnum.default('MINIMAL'),
+    bgScrimOpacity: z.number().int().min(0).max(95).default(62),
+    bgBlur: z.number().int().min(0).max(24).default(0),
+    cardStyle: CardSurfaceStyleEnum.default('DEFAULT'),
+    heroArtwork: HeroArtworkEnum.nullable().optional(),
+    accentColor: z
+      .string()
+      .regex(/^#[0-9a-fA-F]{6}$/, 'Accent color must be a 6-digit HEX color')
+      .nullable()
+      .optional(),
     btnStyle: BtnStyleEnum.default('FILLED'),
     btnColor: z.string().min(1, 'Button color is required'),
     btnTextColor: z.string().min(1, 'Button text color is required'),
@@ -610,6 +645,9 @@ export interface CanonicalThemePreset {
   name: string;
   bgType: 'SOLID' | 'GRADIENT' | 'IMAGE';
   bgValue: string;
+  bgPattern?: BgPattern;
+  cardStyle?: CardSurfaceStyle;
+  accentColor?: string;
   btnStyle: 'FILLED' | 'OUTLINE' | 'SHADOW' | 'ROUNDED' | 'GLASS';
   btnColor: string;
   btnTextColor: string;
@@ -617,6 +655,7 @@ export interface CanonicalThemePreset {
   btnRadius: number;
   fontFamily: string;
   isDefault?: boolean;
+  isPro?: boolean;
 }
 
 export const CANONICAL_THEME_PRESETS: CanonicalThemePreset[] = [
@@ -812,6 +851,70 @@ export const CANONICAL_THEME_PRESETS: CanonicalThemePreset[] = [
     textColor: '#fef3c7',
     btnRadius: 8,
     fontFamily: 'Outfit',
+  },
+  {
+    id: 'aurora-obsidian',
+    name: 'Aurora Obsidian',
+    bgType: 'SOLID',
+    bgValue: '#09090b',
+    bgPattern: 'AURORA',
+    cardStyle: 'GLASS',
+    accentColor: '#10b981',
+    btnStyle: 'GLASS',
+    btnColor: '#10b981',
+    btnTextColor: '#ffffff',
+    textColor: '#fafafa',
+    btnRadius: 14,
+    fontFamily: 'Geist',
+    isPro: true,
+  },
+  {
+    id: 'blueprint-grid',
+    name: 'Blueprint Grid',
+    bgType: 'SOLID',
+    bgValue: '#070a12',
+    bgPattern: 'GRID',
+    cardStyle: 'BORDERED',
+    accentColor: '#38bdf8',
+    btnStyle: 'OUTLINE',
+    btnColor: '#38bdf8',
+    btnTextColor: '#e0f2fe',
+    textColor: '#f8fafc',
+    btnRadius: 8,
+    fontFamily: 'Space Grotesk',
+    isPro: true,
+  },
+  {
+    id: 'topo-emerald',
+    name: 'Topo Emerald',
+    bgType: 'SOLID',
+    bgValue: '#03130f',
+    bgPattern: 'CONTOUR',
+    cardStyle: 'BORDERED',
+    accentColor: '#10b981',
+    btnStyle: 'FILLED',
+    btnColor: '#10b981',
+    btnTextColor: '#052e16',
+    textColor: '#ecfdf5',
+    btnRadius: 12,
+    fontFamily: 'JetBrains Mono',
+    isPro: true,
+  },
+  {
+    id: 'dot-matrix-snow',
+    name: 'Dot Matrix Snow',
+    bgType: 'SOLID',
+    bgValue: '#f8fafc',
+    bgPattern: 'DOTS',
+    cardStyle: 'NEO_BRUTALIST',
+    accentColor: '#0f172a',
+    btnStyle: 'SHADOW',
+    btnColor: '#ffffff',
+    btnTextColor: '#09090b',
+    textColor: '#0f172a',
+    btnRadius: 10,
+    fontFamily: 'Outfit',
+    isPro: true,
   },
 ];
 

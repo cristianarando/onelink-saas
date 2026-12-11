@@ -432,7 +432,15 @@ export class ProfileService {
         p.btnTextColor.toLowerCase() === dto.btnTextColor.toLowerCase() &&
         p.textColor.toLowerCase() === dto.textColor.toLowerCase(),
     );
-    const isStandardPreset = Boolean(matchingPreset);
+    const usesProAtmosphere =
+      (Boolean(dto.bgPattern) && dto.bgPattern !== 'MINIMAL') ||
+      (Boolean(dto.cardStyle) && dto.cardStyle !== 'DEFAULT') ||
+      (Boolean(dto.heroArtwork) && dto.heroArtwork !== 'none') ||
+      (typeof dto.bgBlur === 'number' && dto.bgBlur > 0) ||
+      dto.bgType === 'IMAGE';
+    const isStandardPreset = Boolean(
+      matchingPreset && !matchingPreset.isPro && !usesProAtmosphere,
+    );
 
     if (!isPrivileged && !isStandardPreset) {
       const sub = await this.prisma.subscription.findFirst({
@@ -460,29 +468,30 @@ export class ProfileService {
       }
     }
 
+    const themeFields = {
+      bgType: dto.bgType,
+      bgValue: dto.bgValue,
+      bgPattern: dto.bgPattern ?? 'MINIMAL',
+      bgScrimOpacity: dto.bgScrimOpacity ?? 62,
+      bgBlur: dto.bgBlur ?? 0,
+      cardStyle: dto.cardStyle ?? 'DEFAULT',
+      heroArtwork: dto.heroArtwork ?? null,
+      accentColor: dto.accentColor ?? null,
+      btnStyle: dto.btnStyle,
+      btnColor: dto.btnColor,
+      btnTextColor: dto.btnTextColor,
+      fontFamily: dto.fontFamily,
+      textColor: dto.textColor,
+      btnRadius: dto.btnRadius,
+    };
+
     const customTheme = await this.prisma.customTheme.upsert({
       where: { profileId },
       create: {
         profileId,
-        bgType: dto.bgType,
-        bgValue: dto.bgValue,
-        btnStyle: dto.btnStyle,
-        btnColor: dto.btnColor,
-        btnTextColor: dto.btnTextColor,
-        fontFamily: dto.fontFamily,
-        textColor: dto.textColor,
-        btnRadius: dto.btnRadius,
+        ...themeFields,
       },
-      update: {
-        bgType: dto.bgType,
-        bgValue: dto.bgValue,
-        btnStyle: dto.btnStyle,
-        btnColor: dto.btnColor,
-        btnTextColor: dto.btnTextColor,
-        fontFamily: dto.fontFamily,
-        textColor: dto.textColor,
-        btnRadius: dto.btnRadius,
-      },
+      update: themeFields,
     });
 
     await this.invalidateProfileCache(existing.username);

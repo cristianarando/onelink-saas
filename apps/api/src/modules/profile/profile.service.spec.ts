@@ -421,6 +421,85 @@ describe('ProfileService', () => {
       ).rejects.toThrow(ForbiddenException);
     });
 
+    it('should reject Free tier using Pro procedural bgPattern or heroArtwork even on standard preset colors', async () => {
+      prisma.profile.findUnique.mockResolvedValue({
+        id: mockProfile.id,
+        userId: mockProfile.userId,
+        username: mockProfile.username,
+      });
+      prisma.user.findUnique.mockResolvedValue({ email: 'free@example.com', role: 'CREATOR' });
+      prisma.subscription.findFirst.mockResolvedValue({
+        plan: { code: 'FREE', features: { customThemes: false } },
+      });
+
+      await expect(
+        service.upsertCustomTheme(mockProfile.id, mockProfile.userId, {
+          bgType: 'SOLID',
+          bgValue: '#09090b',
+          bgPattern: 'AURORA',
+          btnStyle: 'FILLED',
+          btnColor: '#18181b',
+          btnTextColor: '#fafafa',
+          fontFamily: 'Geist',
+          textColor: '#fafafa',
+          btnRadius: 9999,
+        }),
+      ).rejects.toThrow(ForbiddenException);
+
+      await expect(
+        service.upsertCustomTheme(mockProfile.id, mockProfile.userId, {
+          bgType: 'SOLID',
+          bgValue: '#09090b',
+          heroArtwork: 'onelink-architecture',
+          btnStyle: 'FILLED',
+          btnColor: '#18181b',
+          btnTextColor: '#fafafa',
+          fontFamily: 'Geist',
+          textColor: '#fafafa',
+          btnRadius: 9999,
+        }),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('should persist procedural substrate, scrim, blur, cardStyle, heroArtwork, and accentColor for Pro users', async () => {
+      prisma.profile.findUnique.mockResolvedValue({
+        id: mockProfile.id,
+        userId: mockProfile.userId,
+        username: mockProfile.username,
+      });
+      prisma.user.findUnique.mockResolvedValue({ email: 'pro@example.com', role: 'CREATOR' });
+      prisma.subscription.findFirst.mockResolvedValue({
+        plan: { code: 'PRO', features: { customThemes: true } },
+      });
+      prisma.customTheme.upsert.mockImplementation(
+        ({ create }: { create: Record<string, unknown> }) => Promise.resolve(create),
+      );
+
+      const result = await service.upsertCustomTheme(mockProfile.id, mockProfile.userId, {
+        bgType: 'IMAGE',
+        bgValue: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe',
+        bgPattern: 'GRID',
+        bgScrimOpacity: 72,
+        bgBlur: 6,
+        cardStyle: 'GLASS',
+        heroArtwork: 'kerr-black-hole',
+        accentColor: '#38bdf8',
+        btnStyle: 'GLASS',
+        btnColor: '#38bdf8',
+        btnTextColor: '#ffffff',
+        fontFamily: 'Space Grotesk',
+        textColor: '#fafafa',
+        btnRadius: 12,
+      });
+
+      expect(result.bgPattern).toBe('GRID');
+      expect(result.bgScrimOpacity).toBe(72);
+      expect(result.bgBlur).toBe(6);
+      expect(result.cardStyle).toBe('GLASS');
+      expect(result.heroArtwork).toBe('kerr-black-hole');
+      expect(result.accentColor).toBe('#38bdf8');
+    });
+
     it('should reject getSocialLinks when unauthenticated target profile is unpublished or banned', async () => {
       prisma.profile.findUnique.mockResolvedValueOnce({
         id: mockProfile.id,

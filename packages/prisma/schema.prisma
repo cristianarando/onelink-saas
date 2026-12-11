@@ -165,6 +165,7 @@ model Theme {
   name          String   @db.VarChar(50)
   bgType        BgType   @default(SOLID) @map("bg_type")
   bgValue       String   @map("bg_value")
+  bgPattern     String   @default("MINIMAL") @map("bg_pattern")
   btnStyle      BtnStyle @default(FILLED) @map("btn_style")
   btnColor      String   @map("btn_color")
   btnTextColor  String   @map("btn_text_color")
@@ -180,20 +181,26 @@ model Theme {
 }
 
 model CustomTheme {
-  id            String   @id @default(uuid()) @db.Uuid
-  profileId     String   @unique @map("profile_id") @db.Uuid
-  bgType        BgType   @default(SOLID) @map("bg_type")
-  bgValue       String   @map("bg_value")
-  btnStyle      BtnStyle @default(FILLED) @map("btn_style")
-  btnColor      String   @map("btn_color")
-  btnTextColor  String   @map("btn_text_color")
-  fontFamily    String   @default("Inter") @map("font_family")
-  textColor     String   @default("#000000") @map("text_color")
-  btnRadius     Int      @default(8) @map("btn_radius")
-  createdAt     DateTime @default(now()) @map("created_at")
-  updatedAt     DateTime @updatedAt @map("updated_at")
+  id             String   @id @default(uuid()) @db.Uuid
+  profileId      String   @unique @map("profile_id") @db.Uuid
+  bgType         BgType   @default(SOLID) @map("bg_type")
+  bgValue        String   @map("bg_value")
+  bgPattern      String   @default("MINIMAL") @map("bg_pattern")
+  bgScrimOpacity Int      @default(62) @map("bg_scrim_opacity")
+  bgBlur         Int      @default(0) @map("bg_blur")
+  cardStyle      String   @default("DEFAULT") @map("card_style")
+  heroArtwork    String?  @map("hero_artwork")
+  accentColor    String?  @map("accent_color")
+  btnStyle       BtnStyle @default(FILLED) @map("btn_style")
+  btnColor       String   @map("btn_color")
+  btnTextColor   String   @map("btn_text_color")
+  fontFamily     String   @default("Inter") @map("font_family")
+  textColor      String   @default("#000000") @map("text_color")
+  btnRadius      Int      @default(8) @map("btn_radius")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
 
-  profile       Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  profile        Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
 
   @@map("custom_themes")
 }
